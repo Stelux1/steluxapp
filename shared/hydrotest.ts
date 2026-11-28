@@ -19,6 +19,18 @@ export const NO_TEST_SYSTEM = '----';
 
 /** Custom document types of a test system ("Attachments"), in the order and wording of the reference. */
 export const HYDROTEST_DOCUMENT_TYPES = ['Punchlist', 'Pressure test ITP', 'Blind list', 'Pressure gauge/recorder calibration cert.', 'Piping and instrumentation diagram (P&ID)', '3D snippet'];
+export function hydrotestDocumentTypes(catalog: Row[] = []): string[] {
+  const types = new Map(HYDROTEST_DOCUMENT_TYPES.map(name => [name.toLowerCase(), name]));
+  for (const entry of catalog) {
+    const name = text(entry.name);
+    if (!entry._archived && entry.hydrotest === true && name && !types.has(name.toLowerCase())) types.set(name.toLowerCase(), name);
+  }
+  return [...types.values()];
+}
+export function documentTypeOrder(types: string[], value: unknown): number {
+  const index = types.indexOf(text(value));
+  return index === -1 ? types.length : index;
+}
 /** Types of documents attached to a hydrotest request before they moved to the test system; still valid there. */
 const LEGACY_REQUEST_DOCUMENT_TYPES = ['Pressure test', 'Calibration certificate', 'Test diagram', 'Other'];
 /** The generic type the Documents tab of any record attaches with; still accepted so that tab keeps working. */
@@ -133,15 +145,16 @@ export function hydrotestRequestErrors(data: Record<string, unknown>): Record<st
 }
 /**
  * Extra validation the store runs for the hydrotest records (called from `Store.validate`): the request rules above,
- * the custom documents of a test system (one of the six types, PDF only), the files of a result (PDF only) and the
+ * the standard and custom PDF documents of a test system, the files of a result (PDF only) and the
  * documents attached to a request before they moved to the test system.
  */
-export function hydrotestErrors(key: string, data: Record<string, unknown>): Record<string, string> {
+export function hydrotestErrors(key: string, data: Record<string, unknown>, catalog: Row[] = []): Record<string, string> {
   if (key === 'hydrotest_requests') return hydrotestRequestErrors(data);
   if (key !== 'attachments') return {};
   const type = text(data.documentType);
   if (data.entityType === 'test_systems') {
-    if (!HYDROTEST_DOCUMENT_TYPES.includes(type) && type !== GENERIC_DOCUMENT_TYPE) return { documentType: `Choose one of: ${HYDROTEST_DOCUMENT_TYPES.join(', ')}.` };
+    const options = hydrotestDocumentTypes(catalog);
+    if (!options.includes(type) && type !== GENERIC_DOCUMENT_TYPE) return { documentType: `Choose one of: ${options.join(', ')}.` };
     if (!isPdfName(data.name)) return { name: PDF_ONLY };
   }
   if (data.entityType === 'hydrotest_results' && !isPdfName(data.name)) return { name: PDF_ONLY };

@@ -90,7 +90,7 @@ test('one Options menu on the isometric page: Attachments, Audit trail and Set p
 });
 
 test('D11: the page part of the Options menu keeps every entry point of the old heading, tab strip and Progress card; destructive last', () => {
-  assert.deepEqual(ISO_PAGE_MENU.map(entry => entry.key), ['edit-isometric', 'edit-quantities', 'spools', 'documents', 'attachments', 'audit-trail', 'set-phase', 'data-lisl', 'other-core', 'archive']);
+  assert.deepEqual(ISO_PAGE_MENU.map(entry => entry.key), ['edit-isometric', 'edit-quantities', 'spools', 'documents', 'attachments', 'audit-trail', 'set-phase', 'data-lisl', 'archive']);
   assert.deepEqual(ISO_PAGE_MENU.filter(entry => entry.group === 'danger').map(entry => entry.label), ['Delete isometric']);
   assert.deepEqual(ISO_MENU_GROUPS, ['welds', 'isometric', 'danger']);
   const shown = menuGroups(ISO_PAGE_MENU, entry => ['edit-isometric', 'archive'].includes(entry.key) ? entry.label : null);

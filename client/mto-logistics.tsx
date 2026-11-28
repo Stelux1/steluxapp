@@ -68,7 +68,7 @@ export function IsometricExecution() {
   const lines = list.map(entry => [label('projects', entry.iso.projectId), entry.iso.isoNo, entry.iso.pipingClass || '-', entry.priority, entry.iso.drawingNo || '-', entry.iso.chemicalClean || '-', `${entry.percent}%`]);
   const togglePaging = () => { const next = !paged; setPaged(next); setPage(0); try { window.localStorage.setItem(PAGING_KEY, next ? 'paged' : 'all'); } catch { /* the choice is only kept for this visit */ } };
   return <div className="page mto-page"><Heading eyebrow="MATERIAL CORE · PROJECTS DATA" title="Isometric execution">
-      <PdfDocumentButton document="reserved-materials" report="pdf-reserved-materials" params={{}} label="Reserved materials" title="Print" submit="Go" fileName="Reserved-materials" options={[{ name: 'grouped', label: 'Group by materials', kind: 'checkbox' }]}/>
+      <PdfDocumentButton document="reserved-materials" report="pdf-reserved-materials" params={{}} label="Reserved materials" title="Print" submit="Go" options={[{ name: 'grouped', label: 'Group by materials', kind: 'checkbox' }]}/>
       <button className="btn" onClick={() => void reload()} disabled={refreshing}>{refreshing ? <Loader2 size={15} className="spin"/> : <RefreshCw size={15}/>}Refresh all</button>
     </Heading>
     <section className="panel execution-panel">

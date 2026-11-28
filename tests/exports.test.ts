@@ -127,6 +127,10 @@ test('Export weld data: the server writes the workbook for Export on Export weld
   assert.equal(textOf(plain.sheet).includes('E01'), false, 'E01 is left out without includeCodes');
   const withE = await sheetOf(await f.request('/api/export-welds?projectId=all&includeCodes=E'));
   assert.ok(textOf(withE.sheet).includes('E01'), 'includeCodes=E keeps it');
+  const narrowed = await sheetOf(await f.request(`/api/export-welds?projectId=all&isoId=${iso.id}`));
+  assert.ok(narrowed.lines > 0 && narrowed.lines <= plain.lines);
+  assert.ok((narrowed.sheet.getColumn(3).values as unknown[]).slice(2).every(value => value === iso.isoNo));
+  assert.equal((await f.request('/api/export-welds?isoId=no-such-isometric')).status, 404);
   const empty = await f.request('/api/export-welds?projectId=no-such-project');
   assert.equal(empty.status, 404); assert.equal(((await empty.json()) as { error?: string }).error ?? '', 'No welds found for this export.');
 });
@@ -219,14 +223,13 @@ test('mto-procurement-stock-025: Order materials Export is an Excel file of the 
 
 // ---- scn-SB-N7: the LISL dialog ------------------------------------------------------------------------------------------------
 
-test('scn-SB-N7: the Weld record box is the reference blank option (ticked = a form to fill in); A3 and the blank template have no such box', () => {
+test('scn-SB-N7: the GU Weld record box prints a form to fill in when checked', () => {
   assert.equal(weldRecordBox.checked(true), false, 'by default the record is printed and the box is not ticked');
   assert.equal(weldRecordBox.value(true), false, 'ticking the box prints the form without the record');
-  const lisl = PDF_MENU.find(item => item.key === 'lisl')!;
+  const lisl = PDF_MENU.find(item => item.key === 'lisl-gu')!;
   assert.equal(pdfQuery(lisl, 'iso-1', { type: 'All', weldRecord: weldRecordBox.value(false), signature: false }).get('weldRecord'), '1');
   assert.equal(pdfQuery(lisl, 'iso-1', { type: 'All', weldRecord: weldRecordBox.value(true), signature: false }).get('weldRecord'), '0');
   assert.deepEqual(lisl.options, ['type', 'weldRecord', 'signature'], 'LISL Report: Type, Weld record, Signature on each page');
-  assert.deepEqual(PDF_MENU.find(item => item.key === 'lisl-a3')!.options, ['type', 'signature'], 'LISL Report (A3): Type and Signature on each page');
   const blank = PDF_MENU.find(item => item.key === 'lisl-blank')!;
   assert.deepEqual(blank.options, [], 'the blank template has no signature option that it would ignore');
   assert.equal(pdfQuery(blank, 'iso-1', { type: 'All', weldRecord: true, signature: true }).has('signature'), false);

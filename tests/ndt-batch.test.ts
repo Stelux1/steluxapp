@@ -37,9 +37,9 @@ const context = (): NdtBatchContext => ({
 const values = (extra: Record<string, string>) => ({ isometric: 'ISO-1', weldNo: '001', process: 'RT', result: 'A', reportNo: 'RT-1', ...extra });
 
 test('NDT Batch Import: the menu item sits after NDT/PWHT Manager, opens with area 121 (Show / Import) and is delivered in the hosted profile', () => {
-  const items = PILOT_MAP.weld.groups.find(group => group.title === 'Welding data')!.items.map(item => item.label);
+  const items = PILOT_MAP.weld.groups.find(group => group.title === 'Project Operations')!.items.map(item => item.label);
   assert.equal(items[items.indexOf('NDT/PWHT Manager') + 1], 'NDT Batch Import');
-  assert.ok(items.indexOf('NDT Batch Import') < items.indexOf('QA/QC engineers'));
+  assert.ok(items.indexOf('NDT Batch Import') < items.indexOf('QA/QC Assignments'));
   assert.equal(PILOT_MAP.mto.groups.flatMap(group => group.items).some(item => item.label === 'NDT Batch Import'), false, 'Weld Pilot only');
   const area = PERMISSION_AREAS.find(item => item.key === NDT_BATCH_AREA)!;
   assert.deepEqual([area.name, area.verbs, area.module], ['NDT Batch Import', ['show', 'import'], 'welding']);

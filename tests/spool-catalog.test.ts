@@ -42,7 +42,7 @@ test('weld-catalogs-welder-weld-034: Spools is a name catalog (Spool name*, Abbr
   assert.equal(page.title, 'Spools'); assert.deepEqual(page.columns, ['name'], 'list: Spool name, then Enabled on this site (appended by the list)'); assert.equal(ENABLED_COLUMN, 'Enabled on this site');
   assert.deepEqual(page.fields.filter(field => !field.hidden).map(field => field.label), ['Spool name', 'Abbreviation']);
   assert.ok(hosted.navigation.includes(SPOOL_NAMES)); assert.ok(hosted.actions['save-weld'].includes('spoolName'));
-  for (const [pilot, group] of [['weld', 'Weld data'], ['mto', 'Materials']] as const) {
+  for (const [pilot, group] of [['weld', 'Project Operations'], ['mto', 'Materials']] as const) {
     const item = PILOT_MAP[pilot].groups.find(entry => entry.title === group)!.items.find(entry => entry.label === 'Spools')!;
     assert.equal(item.resource, SPOOL_NAMES, `${pilot}: ${group} → Spools opens the catalog`);
   }

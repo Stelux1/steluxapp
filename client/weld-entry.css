@@ -120,3 +120,5 @@
 .weld-ndt-result legend { margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .weld-ndt-result label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .weld-ndt-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+.weld-table .weld-spool-link { padding: 0; font-size: inherit; max-width: 100%; overflow-wrap: anywhere; }

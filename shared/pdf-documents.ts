@@ -5,7 +5,7 @@ import { currentRevision } from './revisions.ts';
 import { inspectionCellState, latestResult, locationField, processField, NDT_ROUNDS, type CellStatus, type InspectionKind } from './inspections.ts';
 import { PHASE_LOCATION, RELEASE_PHASES, releaseBatchOf, releaseDocumentNumber, releaseItpLabel, releaseItpOfRecord, signatureTitlesOf, weldPhase, type ReleasePhase, type SignatureTitle } from './releases.ts';
 import { punchCounts, punchStatus, withPunchPhases } from './punch.ts';
-import { HYDROTEST_DOCUMENT_TYPES, HYDROTEST_REQUEST_RESOURCE, SPOOL_COLUMNS, isPdfName, spoolFacts, spoolsOfSystem, storedList } from './hydrotest.ts';
+import { documentTypeOrder, hydrotestDocumentTypes, HYDROTEST_REQUEST_RESOURCE, SPOOL_COLUMNS, isPdfName, spoolFacts, spoolsOfSystem, storedList } from './hydrotest.ts';
 import { lineIsoIds, materialIdentity, materialRecord, orderProjectIds } from './materials.ts';
 import { momentOf, printMoment } from './mto-procurement.ts';
 
@@ -299,8 +299,9 @@ export function hydrotestDocumentModel(rows: Rows, requestKey: string, isoIds: S
     .sort((a, b) => naturalCompare(text(a.iso?.isoNo), text(b.iso?.isoNo)) || naturalCompare(text(a.spool.name), text(b.spool.name)))
     .map(entry => spoolFacts(entry.spool, entry.iso, find(rows, 'projects', entry.iso?.projectId)));
   const types = storedList(request.includeDocuments);
+  const typeOrder = [...hydrotestDocumentTypes(), ...types];
   const documents = live(rows.attachments).filter(file => file.entityType === 'test_systems' && file.entityId === systemId && types.includes(text(file.documentType)) && isPdfName(file.name))
-    .sort((a, b) => HYDROTEST_DOCUMENT_TYPES.indexOf(text(a.documentType)) - HYDROTEST_DOCUMENT_TYPES.indexOf(text(b.documentType)) || String(a._createdAt).localeCompare(String(b._createdAt)));
+    .sort((a, b) => documentTypeOrder(typeOrder, a.documentType) - documentTypeOrder(typeOrder, b.documentType) || String(a._createdAt).localeCompare(String(b._createdAt)));
   return {
     request, testSystem, context: { ...context, project, site, client: context.client || text(find(rows, 'companies', project?.companyId)?.name) }, engineer, items, note: text(request.note), spools,
     isometrics: includeIsometrics ? visible.sort((a, b) => naturalCompare(text(a.isoNo), text(b.isoNo))) : [], includeIsometrics, plan: text(site?.hydrotestPlan), signatureTitles: signatureTitlesOf(site), documents,

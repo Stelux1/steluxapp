@@ -70,9 +70,9 @@ export function buildReport(key:string,rows:Record<string,Row[]>,filters:ReportF
  * project of the site, in the 87 columns of the client's own export file (shared/weld-export.ts). Weld numbers that carry a GAP, SP, E or B code are left out of the
  * file unless their code is ticked under "Also export these records" (`includeCodes`; shared/weld-codes.ts).
  */
-export interface WeldExportOptions {siteId?:string;projectId?:string;includeCodes?:readonly string[];}
+export interface WeldExportOptions {siteId?:string;projectId?:string;isoId?:string;includeCodes?:readonly string[];}
 export function buildWeldExport(rows:Record<string,Row[]>,options:WeldExportOptions={}):Report{
-  const report=buildReport('lisl',rows,{siteId:options.siteId||'',projectId:options.projectId||''});
+  const report=buildReport('lisl',rows,{siteId:options.siteId||'',projectId:options.projectId||'',isoId:options.isoId||''});
   const welds=new Map((rows.welds||[]).map(weld=>[weld.id,weld]));
   // The columns and value formats of the client's own export file (shared/weld-export.ts), not the Data LISL ones.
   return {...report,columns:WELD_EXPORT_COLUMNS,rows:report.rows.filter(row=>!isNonWeldCode(welds.get(row.source?.id??row.id)?.weldNo,options.includeCodes)).map(row=>({...row,values:weldExportValues(welds.get(row.source?.id??row.id)!,rows)}))};

@@ -1,9 +1,10 @@
+import { previewPdf } from './pdf-preview.ts';
 import { useId, useState, type FormEvent } from 'react';
 import { ExternalLink, FileText, Loader2 } from 'lucide-react';
 import type { Row } from '../shared/types.ts';
 import { PUNCH_PRINT_OPTIONS, punchPrintHint } from '../shared/punch.ts';
 import { requestNumberShown } from '../shared/inspections.ts';
-import { ApiError, apiBlob, apiUrl } from './api.ts';
+import { apiBlob, apiUrl } from './api.ts';
 import { Modal } from './components.tsx';
 import { useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
@@ -29,8 +30,6 @@ interface ButtonProps {
   label: string;
   /** Dialog title and subtitle; the label when absent. */
   title?: string; subtitle?: string;
-  /** Download name without extension. */
-  fileName: string;
   options?: PdfOption[];
   /** Text of the dialog's submit button; `Create PDF` when absent. */
   submit?: string;
@@ -58,17 +57,17 @@ export function pdfDocumentQuery(params: Record<string, string>, options: PdfOpt
 }
 const initialValues = (options: PdfOption[]) => Object.fromEntries(options.map(option => [option.name, option.kind === 'checkbox' ? option.defaultValue ?? false : option.kind === 'choices' ? option.choices.map(choice => choice.value) : '']));
 
-export function PdfDocumentButton({ document: key, report, params, label, title, subtitle, fileName, options = [], submit, attach = false, blocked, allowed = true, hint, intro, cancel }: ButtonProps) {
+export function PdfDocumentButton({ document: key, report, params, label, title, subtitle, options = [], submit, attach = false, blocked, allowed = true, hint, intro, cancel }: ButtonProps) {
   const { canReadReport, hasFeature } = useWorkspace(); const pilot = usePilot();
   const [open, setOpen] = useState(false);
   if (!hasFeature('pilots') || !pilot || !allowed || !canReadReport(report, 'export')) return null;
   return <>
     <button type="button" className="btn small pdf-doc-button" disabled={Boolean(blocked)} title={blocked || hint} onClick={() => setOpen(true)}><FileText size={14} aria-hidden="true"/>{label}</button>
-    {open && <PdfDocumentDialog document={key} params={params} label={label} title={title} subtitle={subtitle} fileName={fileName} options={options} submit={submit} attach={attach} intro={intro} cancel={cancel} onClose={() => setOpen(false)}/>}
+    {open && <PdfDocumentDialog document={key} params={params} label={label} title={title} subtitle={subtitle} options={options} submit={submit} attach={attach} intro={intro} cancel={cancel} onClose={() => setOpen(false)}/>}
   </>;
 }
 
-function PdfDocumentDialog({ document: key, params, label, title, subtitle, fileName, options, submit, attach, intro, cancel, onClose }: { document: string; params: Record<string, string>; label: string; title?: string; subtitle?: string; fileName: string; options: PdfOption[]; submit?: string; attach: boolean; intro?: string; cancel?: string; onClose: () => void }) {
+function PdfDocumentDialog({ document: key, params, label, title, subtitle, options, submit, attach, intro, cancel, onClose }: { document: string; params: Record<string, string>; label: string; title?: string; subtitle?: string; options: PdfOption[]; submit?: string; attach: boolean; intro?: string; cancel?: string; onClose: () => void }) {
   const { refresh } = useWorkspace(); const id = useId();
   const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(options));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState('');
@@ -80,13 +79,10 @@ function PdfDocumentDialog({ document: key, params, label, title, subtitle, file
     if (empty) { setError(`Choose at least one: ${empty.label}.`); return; }
     setBusy(true);
     try {
-      const blob = await apiBlob(path, attach ? { method: 'POST' } : {});
-      const url = URL.createObjectURL(blob), link = document.createElement('a');
-      link.href = url; link.download = `${fileName.replace(/[^A-Za-z0-9._-]+/g, '-')}.pdf`; document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setDone(attach ? 'The PDF was downloaded and attached to the request as a request document.' : 'The PDF was downloaded.');
+      await previewPdf(() => apiBlob(path, attach ? { method: 'POST' } : {}));
+      setDone(attach ? 'The PDF opened in a new tab and was attached to the request.' : 'The PDF opened in a new tab.');
       if (attach) await refresh().catch(() => undefined);
-    } catch (problem) { setError(problem instanceof ApiError ? problem.message : 'The PDF could not be created. Try again.'); } finally { setBusy(false); }
+    } catch (problem) { setError(problem instanceof Error ? problem.message : 'The PDF could not be created. Try again.'); } finally { setBusy(false); }
   }
   return <Modal title={title || label} subtitle={subtitle} onClose={onClose}>
     <form onSubmit={event => void generate(event)} aria-busy={busy}>
@@ -113,7 +109,6 @@ function PdfDocumentDialog({ document: key, params, label, title, subtitle, file
 // ----- one button per document, with the data it needs from the row it sits on --------------------------------------------------
 
 const text = (value: unknown) => String(value ?? '').trim();
-const safe = (value: unknown) => text(value).replace(/[^A-Za-z0-9._-]+/g, '-');
 const REQUEST_DOCUMENTS: Record<string, { document: string; label: string }> = {
   NDT: { document: 'ndt-request', label: 'NDT request' }, 'NDT PRE': { document: 'ndt-pre-request', label: 'NDT Pre request' },
   'PRE-HT': { document: 'pwht-request', label: 'Pre-HT/PWHT request' }, PWHT: { document: 'pwht-request', label: 'Pre-HT/PWHT request' },
@@ -131,7 +126,7 @@ export function RequestPdfButton({ request }: { request: Row }) {
     { name: 'note', label: 'Note', kind: 'textarea', maxLength: 2000, hint: 'Leave empty to print the note saved with the request.' },
     { name: 'isometrics', label: 'Include isometric(s)', kind: 'checkbox', defaultValue: false, hint: 'Adds the list of the isometrics this request covers.' },
   ];
-  return <PdfDocumentButton document={kind.document} report="pdf-ndt-request" params={{ requestNo: number }} label="Request PDF" title={kind.label} subtitle={`Request ${requestNumberShown(number)}`} fileName={`${kind.label}-${safe(number)}`} options={options} attach allowed={canRecord('inspection_requests', 'export', request)} hint="Create the printable request"/>;
+  return <PdfDocumentButton document={kind.document} report="pdf-ndt-request" params={{ requestNo: number }} label="Request PDF" title={kind.label} subtitle={`Request ${requestNumberShown(number)}`} options={options} attach allowed={canRecord('inspection_requests', 'export', request)} hint="Create the printable request"/>;
 }
 /** A request PDF button for each live request of a weld (of the given inspection types): the weld's NDT and PWHT dialogs. */
 export function WeldRequestPdfButtons({ weld, types }: { weld: Row; types: string[] }) {
@@ -141,17 +136,17 @@ export function WeldRequestPdfButtons({ weld, types }: { weld: Row; types: strin
 }
 /** Visual inspection report of one report number (the Visual reports archive). */
 export function VisualReportPdfButton({ reportNo, label = 'Report PDF' }: { reportNo: string; label?: string }) {
-  return reportNo && reportNo !== '—' ? <PdfDocumentButton document="visual-report" report="pdf-visual-report" params={{ reportNo }} label={label} title="Visual inspection report" subtitle={`Report ${reportNo}`} fileName={`Visual-inspection-report-${safe(reportNo)}`}/> : null;
+  return reportNo && reportNo !== '—' ? <PdfDocumentButton document="visual-report" report="pdf-visual-report" params={{ reportNo }} label={label} title="Visual inspection report" subtitle={`Report ${reportNo}`}/> : null;
 }
 /** Prefab or Field release document of one release record (Hydrotest releases have their own document). */
 export function ReleasePdfButton({ release }: { release: Row }) {
   const type = text(release.type);
   if (type !== 'Prefab' && type !== 'Field') return null;
-  return <PdfDocumentButton document={`${type.toLowerCase()}-release`} report="pdf-release" params={{ releaseId: release.id }} label="Release PDF" title={`${type} release`} subtitle={text(release.docNo) || text(release.number)} fileName={`${type}-release-${safe(release.docNo || release.number)}`}/>;
+  return <PdfDocumentButton document={`${type.toLowerCase()}-release`} report="pdf-release" params={{ releaseId: release.id }} label="Release PDF" title={`${type} release`} subtitle={text(release.docNo) || text(release.number)}/>;
 }
 /** Hydrotest request document. */
 export function HydrotestPdfButton({ request }: { request: Row }) {
-  return <PdfDocumentButton document="hydrotest-request" report="pdf-hydrotest" params={{ requestId: request.id }} label="Request PDF" title="Hydrotest request" subtitle={text(request.recordNo)} fileName={`Hydrotest-request-${safe(request.recordNo)}`}
+  return <PdfDocumentButton document="hydrotest-request" report="pdf-hydrotest" params={{ requestId: request.id }} label="Request PDF" title="Hydrotest request" subtitle={text(request.recordNo)}
     options={[{ name: 'isometrics', label: 'Include isometric(s)', kind: 'checkbox', defaultValue: request.includeIsometrics !== false, hint: 'Lists the isometrics of the test system.' }]}/>;
 }
 export interface PunchPdfFilters { projectId: string; isoId: string; punchType: string; category: string; view: string; due: string; q: string }
@@ -162,20 +157,20 @@ export interface PunchPdfFilters { projectId: string; isoId: string; punchType: 
  */
 export function PunchListPdfButton({ filters, selected = [] }: { filters: PunchPdfFilters; selected?: string[] }) {
   return <PdfDocumentButton document="punch-list" report="pdf-punch" params={{ projectId: filters.projectId, isoId: filters.isoId, punchType: filters.punchType, category: filters.category, view: filters.view, due: filters.due, q: filters.q.trim(), ids: selected.join(',') }}
-    label="Print" title="Print" subtitle={punchPrintHint(selected.length)} submit="Print" cancel="Cancel" fileName="Punch-list" intro="Optional attachments (only for items in this report):"
+    label="Print" title="Print" subtitle={punchPrintHint(selected.length)} submit="Print" cancel="Cancel" intro="Optional attachments (only for items in this report):"
     options={[{ name: 'documents', label: PUNCH_PRINT_OPTIONS.documents, kind: 'checkbox', defaultValue: false }, { name: 'isoDrawing', label: PUNCH_PRINT_OPTIONS.isoDrawing, kind: 'checkbox', defaultValue: false }]}/>;
 }
 /** Flange report of the ticked flanges (the page's checkboxes). */
 export function FlangeReportPdfButton({ ids }: { ids: string[] }) {
-  return <PdfDocumentButton document="flange-report" report="pdf-flanges" params={{ ids: ids.join(',') }} label="Report" title="Flanges — Report" subtitle={`${ids.length} flange${ids.length === 1 ? '' : 's'} ticked`} submit="Go" fileName="Flange-report"
+  return <PdfDocumentButton document="flange-report" report="pdf-flanges" params={{ ids: ids.join(',') }} label="Report" title="Flanges — Report" subtitle={`${ids.length} flange${ids.length === 1 ? '' : 's'} ticked`} submit="Go"
     blocked={ids.length ? undefined : 'Tick at least one flange first.'}/>;
 }
 /** QR labels of the ticked flanges. */
 export function FlangeLabelsPdfButton({ ids }: { ids: string[] }) {
-  return <PdfDocumentButton document="flange-labels" report="pdf-flanges" params={{ ids: ids.join(',') }} label="Print labels" title="Print labels" subtitle={`${ids.length} flange${ids.length === 1 ? '' : 's'} ticked`} submit="Go" fileName="Flange-labels"
+  return <PdfDocumentButton document="flange-labels" report="pdf-flanges" params={{ ids: ids.join(',') }} label="Print labels" title="Print labels" subtitle={`${ids.length} flange${ids.length === 1 ? '' : 's'} ticked`} submit="Go"
     blocked={ids.length ? undefined : 'Tick at least one flange first.'}/>;
 }
 /** Pick list of one report number (the Pick List archive). */
 export function PickListPdfButton({ reportNo }: { reportNo: string }) {
-  return <PdfDocumentButton document="pick-list" report="pdf-picklist" params={{ reportNo }} label="Pick list PDF" title="Pick list" subtitle={reportNo} fileName={`Pick-list-${safe(reportNo)}`}/>;
+  return <PdfDocumentButton document="pick-list" report="pdf-picklist" params={{ reportNo }} label="Pick list PDF" title="Pick list" subtitle={reportNo}/>;
 }

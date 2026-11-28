@@ -63,3 +63,7 @@
 @media (prefers-contrast: more), (forced-colors: active) { .has-core:not(.sidebar-collapsed) .sidebar::before { display: none; } }
 /* The narrower menu (window below 1200px, 215px wide): Switch keeps its icon and title, the word moves out of sight so the Core name fits. */
 @media (min-width: 761px) and (max-width: 1200px) { .has-core:not(.sidebar-collapsed) .pilot-badge-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .has-core:not(.sidebar-collapsed) .pilot-badge-switch { padding: 3px 7px; } }
+
+.pilot-nav-section > span { display: block; padding: 8px 10px 3px; color: var(--core-soft, #aebbd1); font-size: 11px; font-weight: 600; }
+.pilot-nav-group .pilot-nav-section > span { padding-inline-start: 32px; }
+.pilot-nav-empty { cursor: default; }

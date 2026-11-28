@@ -184,7 +184,7 @@ export const availabilityFor = (profile: ReleaseProfile): Availability | undefin
     availability.resources.attachments.push(...FLANGE_ATTACHMENT_FIELDS.map(field => field.name));
     // Weld catalogs and "Enabled on this site" (shared/weld-catalogs.ts). Suppliers, service companies and laydowns gain the
     // enablement wherever they are delivered (the server accepts its request names for every enablement catalog).
-    for (const key of WELD_CATALOG_RESOURCES) deliverResource(availability, key);
+    for (const key of [...WELD_CATALOG_RESOURCES, 'qa_assignments']) deliverResource(availability, key);
     availability.resources[CATALOG_SITES] = fields('resourceKey recordId siteId enabled');
     // Companies (reference form): name, address, phone and e-mail address only.
     availability.resources.companies = [...HOSTED_COMPANY_FIELDS];

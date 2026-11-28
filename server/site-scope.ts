@@ -135,10 +135,9 @@ export class SiteScope {
   }
 }
 /**
- * Records that follow the open main project for every account, also one that reaches every main project: the Request
- * archive (MTO Pilot service requests, scn-SC-D6) lists, opens and completes the requests of the open main project only.
+ * Service requests and QA/QC assignments follow the active main project for every account.
  */
-export const FOCUSED_RESOURCES = ['service_requests'];
+export const FOCUSED_RESOURCES = ['service_requests', 'qa_assignments'];
 export const siteRefused = (message = 'This record belongs to a main project your account cannot access.') => new AppError(403, message, undefined, SITE_REFUSED);
 export const isSiteRefusal = (error: unknown) => error instanceof AppError && error.code === SITE_REFUSED;
 

@@ -1,3 +1,4 @@
+import { openPdfPreview, showPdfPreview } from './pdf-preview.ts';
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Download, FileText, Filter, Loader2, Pencil, Printer, RefreshCw, Search, Upload } from 'lucide-react';
@@ -362,12 +363,10 @@ const tickedWelds = (rows: Rows, weldIds?: string[]) => activeRows(rows, 'welds'
 /** "RT - Execution: …": the process name and its description. */
 const processText = (rows: Rows, id: unknown) => { const process = rows.ndt_processes?.find(row => row.id === id); return process ? [process.name, process.description].filter(Boolean).map(String).join(' - ') : '-'; };
 const REQUEST_PDF: Record<string, string> = { NDT: 'ndt-request', 'NDT PRE': 'ndt-pre-request', 'PRE-HT': 'pwht-request', PWHT: 'pwht-request' };
-/** Makes the PDF of a request (stored on it as its request document) and opens it in a new tab; a blocked tab downloads it instead. */
-async function openRequestPdf(type: string, number: string, isometrics: boolean) {
-  const blob = await apiBlob(`/pdf/${REQUEST_PDF[type]}?${new URLSearchParams({ requestNo: number, isometrics: isometrics ? '1' : '0' })}`, { method: 'POST' });
-  const url = URL.createObjectURL(blob);
-  if (!window.open(url, '_blank')) { const link = document.createElement('a'); link.href = url; link.download = `${number}-request.pdf`; document.body.appendChild(link); link.click(); link.remove(); }
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+/** Creates and attaches the request document, then opens it in the reserved preview. */
+async function openRequestPdf(type: string, number: string, isometrics: boolean, tab = openPdfPreview()) {
+  const path = `/pdf/${REQUEST_PDF[type]}?${new URLSearchParams({ requestNo: number, isometrics: isometrics ? '1' : '0' })}`;
+  await showPdfPreview(tab, () => apiBlob(path, { method: 'POST' }));
 }
 
 export interface MassRequestFormProps {
@@ -412,9 +411,10 @@ export function MassRequestDialog({ kind, type: initial, weldIds, onClose }: Mas
     if (plan.error) { setError(plan.error); return; }
     if (ndt && !picked.length) { setError(MASS_REQUEST_TEXTS.selectProcess); return; }
     void run(async () => {
-      const saved = await post<{ records: Row[] }>('/actions/mass-inspection-request', { type, weldIds: plan.open.map(line => line.weldId), processIds: ndt ? picked : [], note });
+      const tab = openPdfPreview();
+      const saved = await post<{ records: Row[] }>('/actions/mass-inspection-request', { type, weldIds: plan.open.map(line => line.weldId), processIds: ndt ? picked : [], note }).catch(failure => { tab.close(); throw failure; });
       const number = String(saved.records[0]?.number ?? ''), made = requestCreatedText(number, saved.records.length);
-      try { await openRequestPdf(type, number, include); return made; }
+      try { await openRequestPdf(type, number, include, tab); return made; }
       catch (failure) { return `${made} Its PDF could not be made (${(failure as ApiError).message || 'try again'}); print it from the request archive.`; }
     });
   }
@@ -540,12 +540,12 @@ function VtNewTab({ isoId, weldIds, eligible, openReports, siteId, busy, error, 
     const problem = vtGenerateError(chosen, rows.welds || [], rows.visual_reports, rows.inspection_results, String(isoId || eligible[0]?.isoId || ''));
     if (problem) { setError(problem); return; }
     void act(async () => {
-      const saved = await post<{ record: Row }>('/actions/visual-inspection', { op: 'generate', mode: 'Go (PDF)', isoId: isoId || eligible[0]?.isoId, weldIds: chosen, itp, activityNo, engineerId, customNo });
+      const tab = openPdfPreview();
+      const saved = await post<{ record: Row }>('/actions/visual-inspection', { op: 'generate', mode: 'Go (PDF)', isoId: isoId || eligible[0]?.isoId, weldIds: chosen, itp, activityNo, engineerId, customNo }).catch(failure => { tab.close(); throw failure; });
       const number = String(saved.record.number);
       try {
-        const blob = await apiBlob(`/pdf/visual-report?${new URLSearchParams({ reportNo: number })}`);
-        const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `Visual-inspection-report-${number.replace(/[^A-Za-z0-9._-]+/g, '-')}.pdf`; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
-        return `Report ${number} created for ${chosen.length} weld${chosen.length === 1 ? '' : 's'}; its PDF was downloaded.`;
+        await showPdfPreview(tab, () => apiBlob(`/pdf/visual-report?${new URLSearchParams({ reportNo: number })}`));
+        return `Report ${number} created for ${chosen.length} weld${chosen.length === 1 ? '' : 's'}. Its PDF opened in a new tab.`;
       } catch { return `Report ${number} created for ${chosen.length} weld${chosen.length === 1 ? '' : 's'}. Open its PDF in the Visual reports archive.`; }
     }, () => { setSelected([]); setFilter('all'); });
   }

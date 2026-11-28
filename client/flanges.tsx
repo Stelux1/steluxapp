@@ -1,3 +1,4 @@
+import { previewPdf } from './pdf-preview.ts';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Download, Eye, FileText, Loader2, Pencil, Plus, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
@@ -114,8 +115,7 @@ const text = (value: unknown) => String(value ?? '').trim();
 const dateTime = (value: unknown) => { const raw = flangeMoment(value); return raw ? `${formatDate(raw.slice(0, 10))} ${raw.slice(11, 16)}`.trim() : '—'; };
 /** Opens a PDF of an API route in a new tab (errors are shown where the button is). */
 async function openPdf(path: string) {
-  const blob = await apiBlob(path);
-  const url = URL.createObjectURL(blob); window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  await previewPdf(() => apiBlob(path));
 }
 /** A small form that posts to a record action and refreshes the workspace; shows the refusal at the form. */
 function useAction() {
@@ -156,7 +156,7 @@ function FlangeDetail({ flange }: { flange: Row }) {
   return <div className="page flange-detail">
     <div className="page-heading"><div><div className="eyebrow">WELD CORE · RELEASES · FLANGE MANAGEMENT</div><h1>Flange ID: {text(flange.flange_id) || '—'}</h1><p>{[item.projectName, item.isoNo].filter(Boolean).join(' · ')}</p></div>
       <div className="heading-actions">
-        <PdfDocumentButton document="flange-labels" report="pdf-flanges" params={{ ids: flange.id }} label="Print QR label" title="Print QR label" subtitle={`Flange ${text(flange.flange_id) || item.isoNo}`} submit="Go" fileName={`Flange-label-${text(flange.flange_id) || flange.id}`}/>
+        <PdfDocumentButton document="flange-labels" report="pdf-flanges" params={{ ids: flange.id }} label="Print QR label" title="Print QR label" subtitle={`Flange ${text(flange.flange_id) || item.isoNo}`} submit="Go"/>
         {editable && <button className="btn" onClick={() => setEditing(true)}><Pencil size={15}/>Edit</button>}
         <Link className="btn" to="/welding/flanges"><ArrowLeft size={15}/>Back</Link>
       </div></div>

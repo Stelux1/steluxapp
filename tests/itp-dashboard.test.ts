@@ -419,9 +419,9 @@ test('editing a register entry refreshes the slots linked to it and leaves free 
 
 // ----- menu, pilot and permission wiring ----------------------------------------------------------------------------------
 
-test('ITPs sit in Weld Pilot → Welding data, not in MTO Pilot, and belong to the weld pilot only', () => {
-  const weld = PILOT_MAP.weld.groups.find(group => group.title === 'Welding data')!.items.map(item => item.label);
-  assert.ok(weld.includes('ITPs')); assert.ok(weld.indexOf('ITPs') === weld.indexOf('Isometrics list') + 1);
+test('ITPs sit in Weld Core → Technical Library → Documents, not in MTO Pilot, and belong to the weld pilot only', () => {
+  const weld = PILOT_MAP.weld.groups.find(group => group.title === 'Technical Library')!.sections!.find(group => group.title === 'Documents')!.items.map(item => item.label);
+  assert.deepEqual(weld, ['PQR', 'WPS', 'ITPs']);
   assert.ok(!PILOT_MAP.mto.groups.flatMap(group => group.items).some(item => item.resource === 'itps'));
   assert.ok(!PILOT_MAP.weld.groups.flatMap(group => group.items).some(item => item.label === 'ITP templates'));
   assert.deepEqual(pagePilots('/welding/itps'), ['weld']);

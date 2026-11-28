@@ -1,3 +1,4 @@
+import { openPdfPreview, showPdfPreview } from './pdf-preview.ts';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, Archive, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Loader2, Lock, Pencil, Plus, Printer, RefreshCw, RotateCcw, SlidersHorizontal, Unlock } from 'lucide-react';
@@ -23,10 +24,6 @@ const text = (value: unknown) => String(value ?? '').trim();
 const yesNo = (value: unknown) => value ? 'Yes' : 'No';
 const ASSIGN_PAGE_LENGTHS = [10, 25, 50, 100] as const;
 
-const saveBlob = (name: string, blob: Blob) => {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a'); link.href = url; link.download = name; document.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 60_000);
-};
 /** CSV or Excel of a table of this page: the server writes the file and checks the Export right of the table's area (shared/export-tables.ts). */
 function sendTable(table: string, format: 'csv' | 'xlsx', name: string, header: string[], lines: unknown[][], fail: (message: string) => void) {
   void exportTable(table, format, header, lines, name).catch(problem => fail((problem as Error).message || 'The file could not be created.'));
@@ -72,9 +69,9 @@ function useReleaseSource() {
 }
 
 /** Downloads the release note PDF of a release record (any record of its batch). */
-async function downloadReleaseNote(release: Row, fileName = '') {
+async function previewReleaseNote(release: Row, tab = openPdfPreview()) {
   const type = text(release.type).toLowerCase();
-  saveBlob(`${(fileName || `${type}-release-note`).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/\.pdf$/, '')}.pdf`, await apiBlob(`/pdf/${type}-release?releaseId=${encodeURIComponent(release.id)}`));
+  await showPdfPreview(tab, () => apiBlob(`/pdf/${type}-release?releaseId=${encodeURIComponent(release.id)}`));
 }
 
 // ----- Prefab release and Field release ---------------------------------------------------------------------------
@@ -157,18 +154,20 @@ function ReleaseFilterDialog({ projects, itps, value, onClose, onGo }: { project
   </Modal>;
 }
 
-/** Release selected: a confirmation only. The server numbers the document, marks the isometrics released, and the release note downloads. */
+/** Release selected: a confirmation only. The server numbers the document, marks the isometrics released, and the release note opens for preview. */
 function ReleaseDialog({ type, isoIds, itp, onClose, onDone }: { type: ReleasePhase; isoIds: string[]; itp: string; onClose: () => void; onDone?: () => void }) {
   const { refresh, notify } = useWorkspace(); const [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function confirm() {
     setBusy(true); setError('');
+    let tab: Window | undefined;
     try {
+      tab = openPdfPreview();
       const result = await post<{ records?: Row[] }>('/actions/release', { type, isoIds, itp });
       await refresh(); onDone?.(); onClose();
       const first = result.records?.[0];
-      try { if (first) await downloadReleaseNote(first, text(first.reportNo) && `${type}-release-note-${text(first.reportNo)}`); notify(`${isoIds.length} ${isoIds.length === 1 ? 'isometric' : 'isometrics'} released for ${type.toLowerCase()}${first ? ` · report ${text(first.reportNo)}` : ''}.`); }
+      try { if (first) await previewReleaseNote(first, tab); else tab.close(); notify(`${isoIds.length} ${isoIds.length === 1 ? 'isometric' : 'isometrics'} released for ${type.toLowerCase()}${first ? ` · report ${text(first.reportNo)}` : ''}.`); }
       catch { notify(`${isoIds.length} ${isoIds.length === 1 ? 'isometric' : 'isometrics'} released. The release note could not be created; open it from Options → Release archive.`); }
-    } catch (failure) { setError((failure as Error).message || 'The release could not be saved.'); } finally { setBusy(false); }
+    } catch (failure) { tab?.close(); setError((failure as Error).message || 'The release could not be saved.'); } finally { setBusy(false); }
   }
   return <Modal title="Release selected" onClose={onClose}>
     <div className="modal-body">
@@ -194,7 +193,7 @@ function ReleaseArchiveDialog({ type, onClose }: { type: ReleasePhase; onClose: 
   const list = useMemo(() => { const needle = query.trim().toLowerCase(); return archive.filter(entry => !needle || label(entry).toLowerCase().includes(needle)); }, [archive, query]);
   const { pages, current } = paging(list.length, page, length); const shown = list.slice(current * length, (current + 1) * length);
   const second = type === 'Prefab';
-  async function open(entry: ReleaseArchiveRow) { setError(''); try { await downloadReleaseNote(entry.releases[0], entry.fileName); } catch (failure) { setError((failure as Error).message || 'The document could not be created.'); } }
+  async function open(entry: ReleaseArchiveRow) { setError(''); try { await previewReleaseNote(entry.releases[0]); } catch (failure) { setError((failure as Error).message || 'The document could not be created.'); } }
   async function remove() {
     const doomed = archive.filter(entry => ticked.includes(entry.key)).flatMap(entry => entry.signed);
     if (!ticked.length) { setError('Tick the release documents to delete first.'); return; }
@@ -299,12 +298,14 @@ function CreateReleaseDocDialog({ iso, type, onClose }: { iso: Row; type: Releas
   const itp = releaseItpOf(iso, type);
   async function confirm() {
     setBusy(true); setError('');
+    let tab: Window | undefined;
     try {
+      tab = openPdfPreview();
       const result = await post<{ records?: Row[] }>('/actions/release', { type, isoIds: [iso.id], itp });
       await refresh(); onClose(); const first = result.records?.[0];
-      try { if (first) await downloadReleaseNote(first, text(first.reportNo) && `${type}-release-note-${text(first.reportNo)}`); notify(`${text(iso.isoNo)} is released for ${type.toLowerCase()}${first ? ` · report ${text(first.reportNo)}` : ''}.`); }
+      try { if (first) await previewReleaseNote(first, tab); else tab.close(); notify(`${text(iso.isoNo)} is released for ${type.toLowerCase()}${first ? ` · report ${text(first.reportNo)}` : ''}.`); }
       catch { notify(`${text(iso.isoNo)} is released. The release note could not be created; use Release PDF on the Status card.`); }
-    } catch (failure) { setError((failure as Error).message || 'The release document could not be created.'); } finally { setBusy(false); }
+    } catch (failure) { tab?.close(); setError((failure as Error).message || 'The release document could not be created.'); } finally { setBusy(false); }
   }
   return <Modal title="Release selected" subtitle={text(iso.isoNo)} onClose={onClose}>
     <div className="modal-body">

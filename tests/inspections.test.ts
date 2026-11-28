@@ -528,7 +528,7 @@ test('delivery: hosted profile gets the flow and the Manager page; other profile
     assert.equal(other.actions['ndt-weld'], undefined, profile); assert.ok(!other.resources.welds.includes('repairOfId'), profile);
     assert.equal(pageAvailable(other, MANAGER_PATH, RESOURCES), false, profile);
   }
-  const item = PILOT_MAP.weld.groups.find(group => group.title === 'Welding data')!.items.find(entry => entry.label === 'NDT/PWHT Manager')!;
+  const item = PILOT_MAP.weld.groups.find(group => group.title === 'Project Operations')!.items.find(entry => entry.label === 'NDT/PWHT Manager')!;
   assert.equal(item.path, MANAGER_PATH);
 });
 

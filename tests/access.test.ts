@@ -594,9 +594,9 @@ test('page areas gate their page: the Weld dashboard (35), Export welds (81) and
   assert.equal(weldA.capabilities?.['35'], undefined);
   assert.equal(pilotItemState(item('weld', 'Dashboard'), rights(weldA)), 'no-rights', 'welds show without 35: no Dashboard');
   assert.equal(pilotItemState(item('weld', 'Dashboard'), rights(weldB)), 'open');
-  assert.equal(pilotItemState(item('weld', 'Export weld data'), rights(weldA)), 'no-rights');
-  assert.equal(pilotItemState(item('weld', 'Export weld data'), rights(weldB)), 'open');
-  assert.equal(pilotItemState(item('weld', 'Iso overview'), rights(weldA)), 'no-rights', 'Iso overview needs 92');
+  assert.equal(pilotItemState(item('weld', 'Export Weld Data'), rights(weldA)), 'no-rights');
+  assert.equal(pilotItemState(item('weld', 'Export Weld Data'), rights(weldB)), 'open');
+  assert.equal(pilotItemState(item('weld', 'ISO Overview'), rights(weldA)), 'no-rights', 'Iso overview needs 92');
   // Export weld data downloads need Export on 81; LISL stays the Data LISL export as well.
   assert.equal(await status(await a.request('/reports/wdi', { pilot: 'weld' })), 403);
   assert.equal(await status(await b.request('/reports/wdi', { pilot: 'weld' })), 200);

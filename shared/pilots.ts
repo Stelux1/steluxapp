@@ -24,7 +24,7 @@ export interface PilotItem {
 }
 /** Icon of a menu group, drawn by the client (`client/pilot.tsx`); it stands for the group when the menu is collapsed to icons. */
 export type PilotGroupIcon = 'start' | 'welders' | 'weld' | 'material' | 'ndt' | 'welding' | 'releases' | 'materials' | 'orders' | 'projects' | 'logistics' | 'calculations' | 'system';
-export interface PilotGroup { title: string; icon: PilotGroupIcon; items: PilotItem[]; }
+export interface PilotGroup { title: string; icon: PilotGroupIcon; items: PilotItem[]; sections?: { title: string; items: PilotItem[] }[]; pinned?: boolean; }
 export interface Pilot { key: PilotKey; title: string; module: Module; color: string; description: string; groups: PilotGroup[]; }
 
 const r = (label: string, resource: string): PilotItem => ({ label, resource });
@@ -37,7 +37,7 @@ const PASSWORD: PilotItem = { label: 'Change password', action: 'password' };
 const DASHBOARD = p('Dashboard', '/dashboard');
 /** Iso overview: every isometric of every sub-project of the current main project, with filters and mass edit (needs projects and isometrics). */
 export const ISO_OVERVIEW_PATH = '/workspace/iso-overview';
-const ISO_OVERVIEW = p('Iso overview', ISO_OVERVIEW_PATH, { resources: ['projects', 'isometrics'] });
+const ISO_OVERVIEW = p('ISO Overview', ISO_OVERVIEW_PATH, { resources: ['projects', 'isometrics'] });
 /** Weld Pilot page areas (weld__system__profiles.txt): Dahsboard - WeldPilot 35, Iso Overview 92. */
 const WELD_DASHBOARD: PilotItem = { ...DASHBOARD, area: '35' };
 const WELD_ISO_OVERVIEW: PilotItem = { ...ISO_OVERVIEW, area: '92' };
@@ -49,15 +49,27 @@ const WELD_ISO_OVERVIEW: PilotItem = { ...ISO_OVERVIEW, area: '92' };
 export const WELD_CORE_COLOR = '#e11d2e';
 export const MATERIAL_CORE_COLOR = '#f07a1a';
 
+const section = (title: string, ...items: PilotItem[]) => ({ title, items });
+const grouped = (title: string, icon: PilotGroupIcon, ...sections: NonNullable<PilotGroup['sections']>): PilotGroup =>
+  ({ title, icon, sections, items: sections.flatMap(group => group.items) });
+
 /** Menus in the reference order and wording. Reference items without a page here are left out until they exist. */
 export const PILOTS: Pilot[] = [
   { key: 'weld', title: 'Weld Core', module: 'welding', color: WELD_CORE_COLOR, description: 'Welds, inspections and releases for every isometric.', groups: [
-    { title: 'Start', icon: 'start', items: [WELD_DASHBOARD] },
+    { title: 'Dashboard', icon: 'start', items: [WELD_DASHBOARD], pinned: true },
+    { title: 'Start', icon: 'start', items: [] },
     { title: 'Welder data', icon: 'welders', items: [r('Welders', 'welders'), r('Certificates', 'certificate_types')] },
-    { title: 'Weld data', icon: 'weld', items: [r('PQR', 'pqr'), r('WPS methods', 'wps'), r('Weld type', 'weld_types'), r('Coating', 'coatings'), r('Welding wire', 'welding_wires'), r('Spools', 'spool_names'), r('Customs', 'welder_customs_catalog')] },
+    grouped('Technical Library', 'weld',
+      section('Documents', r('PQR', 'pqr'), r('WPS', 'wps'), r('ITPs', 'itps')),
+      section('Reference Lists', r('Weld Types', 'weld_types'), r('Coatings', 'coatings'), r('Welding Wires', 'welding_wires'), r('Weld Processes', 'weld_processes'))),
     { title: 'Material data', icon: 'material', items: [r('Weld diameters', 'diameters'), r('Material part', 'material_parts'), r('Type of material', 'material_types'), r('Material supplier', 'suppliers'), r('Certifications', 'certifications')] },
     { title: 'NDT data', icon: 'ndt', items: [r('NDT process groups', 'ndt_groups'), r('NDT process', 'ndt_processes'), r('Defect codes', 'ndt_defect_codes'), r('NDT locations', 'ndt_locations'), r('PWHT process', 'pwht_processes'), r('PWHT locations', 'pwht_locations')] },
-    { title: 'Welding data', icon: 'welding', items: [r('Sub-projects', 'projects'), r('Isometrics list', 'isometrics'), r('ITPs', 'itps'), WELD_ISO_OVERVIEW, r('Weld register', 'welds'), p('NDT/PWHT Manager', MANAGER_PATH, { resources: ['welds', 'inspection_requests'] }), p(NDT_BATCH_TITLE, NDT_BATCH_PATH, { resources: ['welds', 'inspection_results', 'inspection_requests'], area: NDT_BATCH_AREA }), r('QA/QC engineers', 'qa_engineers'), p('Export weld data', '/welding/reports', { reports: ['lisl', 'wdi', 'inspection-results', 'weld-cards', 'tracer', 'welder', 'open-welds'], area: '81' })] },
+    grouped('Project Operations', 'welding',
+      section('Subprojects & Isometrics', r('Subprojects', 'projects'), WELD_ISO_OVERVIEW),
+      section('Welds & Spools', r('Weld Register', 'welds'), r('Spools', 'spool_names')),
+      section('Inspection & Testing', p('NDT/PWHT Manager', MANAGER_PATH, { resources: ['welds', 'inspection_requests'] }), p(NDT_BATCH_TITLE, NDT_BATCH_PATH, { resources: ['welds', 'inspection_results', 'inspection_requests'], area: NDT_BATCH_AREA })),
+      section('Project Team', p('QA/QC Assignments', '/welding/qa_assignments', { resources: ['qa_assignments', 'qa_engineers'] })),
+      section('Export', p('Export Weld Data', '/welding/reports', { reports: ['lisl', 'wdi', 'inspection-results', 'weld-cards', 'tracer', 'welder', 'open-welds'], area: '81' }))),
     { title: 'Releases', icon: 'releases', items: [p('Prefab release', '/welding/releases?view=prefab', { resources: ['releases'] }), p('Field release', '/welding/releases?view=field', { resources: ['releases'] }), p('Assign Iso to FWP', '/welding/field_packages?tab=assign', { resources: ['field_packages'] }), r('Hydrotest release', 'test_systems'), r('Punch lists', 'punchlists'), r('Flange Management', 'flanges')] },
     { title: 'System', icon: 'system', items: [PASSWORD, r('User accounts', 'users'), r('Profiles', 'profiles'), r('Signatures', 'signatures'), r('Company data', 'company_data'), r('Companies', 'companies'), r('Attachment names', 'attachment_names'), r('Documents', 'attachments')] },
   ] },
@@ -65,7 +77,7 @@ export const PILOTS: Pilot[] = [
     { title: 'Start', icon: 'start', items: [DASHBOARD] },
     { title: 'Materials', icon: 'materials', items: [r('Material database', 'materials'), r('Material part', 'material_parts'), r('Type of material', 'material_types'), r('UOMs', 'uoms'), r('Spools', 'spool_names'), r('Operation Phases', 'operation_phases'), r('Material supplier', 'suppliers')] },
     { title: 'Order / Take in', icon: 'orders', items: [p('Request for Quotation', '/materials/request-for-quotation', { resources: ['iso_materials', 'orders', 'order_lines'] }), p('Order materials', '/materials/order-materials', { resources: ['iso_materials', 'orders', 'order_lines'] }), p('Pending order', '/materials/pending-orders', { resources: ['orders', 'order_lines'] }), p('Material take in', '/materials/take-in', { resources: ['receipts', 'orders', 'order_lines'] }), r('Material inventory', 'stock'), p('Materials list', '/materials/materials-list', { resources: ['iso_materials', 'stock'], area: '78' }), p('Order archive', '/materials/order-archive', { resources: ['orders', 'order_lines'] }), r('Certifications', 'certifications')] },
-    { title: 'Projects data', icon: 'projects', items: [r('Sub-projects', 'projects'), r('Isometrics list', 'isometrics'), p('Isometric execution', '/materials/iso-execution', { resources: ['iso_materials', 'stock', 'reservations'] }), r('Pick List archive', 'picklists'), ISO_OVERVIEW] },
+    { title: 'Projects data', icon: 'projects', items: [r('Sub-projects', 'projects'), p('Isometric execution', '/materials/iso-execution', { resources: ['iso_materials', 'stock', 'reservations'] }), r('Pick List archive', 'picklists'), ISO_OVERVIEW] },
     { title: 'Cut List', icon: 'calculations', items: [r('Cut list standards', 'cut_fittings')] },
     { title: 'Logistic', icon: 'logistics', items: [r('Service companies', 'service_companies'), p('Service request', '/materials/service-spools', { resources: ['spools', 'service_requests'] }), p('Service req. - Materials', '/materials/service-materials', { resources: ['iso_materials', 'material_locations'] }), r('Request archive', 'service_requests'), r('Laydown areas', 'laydowns'), r('Laydown materials', 'material_laydowns')] },
     { title: 'System', icon: 'system', items: [PASSWORD, r('User accounts', 'users'), r('Profiles', 'profiles'), r('Company data', 'company_data'), r('Storehouses', 'warehouses'), r('Documents', 'attachments')] },

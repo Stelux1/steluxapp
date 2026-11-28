@@ -335,11 +335,20 @@ test('Weld Pilot account: moves spools, makes a hydrotest release, enters a resu
   assert.equal(after.rows.test_systems.find(item => item.id === 'test-st')!.accepted, 'Approved');
 });
 
-test('custom documents are attached to the test system with one of the six types, PDF only; others are refused', async t => {
+test('Hydrotest accepts standard and saved custom PDF types and rejects unknown types', async t => {
   const f = await hostedFixture(t); await f.setup();
   const ok = await upload(f, 'test_systems', 'test-cw', 'Blind list', 'blind-list.pdf'); assert.equal(ok.status, 201);
   const file = (await ok.json()).record as Row; assert.equal(file.documentType, 'Blind list');
-  assert.equal((await upload(f, 'test_systems', 'test-cw', 'Lunch menu')).status, 422);
+  assert.equal((await upload(f, 'test_systems', 'test-cw', 'Calibration checklist')).status, 422);
+  const type = await f.request('/api/records/attachment_names', 'POST', { name: 'Calibration checklist', hydrotest: true, isoBook: false });
+  assert.equal(type.status, 201, await type.clone().text());
+  const bootstrap = await (await f.request('/api/bootstrap')).json() as { hydrotestTypes: string[] };
+  assert.deepEqual(bootstrap.hydrotestTypes.slice(0, HYDROTEST_DOCUMENT_TYPES.length), HYDROTEST_DOCUMENT_TYPES);
+  assert.ok(bootstrap.hydrotestTypes.includes('Calibration checklist'));
+  assert.equal((await upload(f, 'test_systems', 'test-cw', 'Calibration checklist')).status, 201);
+  const release = await f.request('/api/actions/hydrotest-release', 'POST', { testSystemId: 'test-cw', includeDocuments: ['Calibration checklist'] });
+  assert.equal(release.status, 201, await release.clone().text());
+  assert.deepEqual(JSON.parse((await release.json()).record.includeDocuments), ['Calibration checklist']);
   assert.equal((await upload(f, 'test_systems', 'test-cw', 'Punchlist', 'list.xlsx')).status, 422);
   assert.equal((await f.request(`/api/files/${file.id}`)).status, 200);
   const deleted = await f.request('/api/actions/hydrotest-documents', 'POST', { testSystemId: 'test-cw', deleteIds: [file.id] }); assert.equal(deleted.status, 201, await deleted.clone().text());

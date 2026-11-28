@@ -8,7 +8,7 @@ import { priorityLabel } from './priority.ts';
  * summary and the browser read the same rules and tests need no browser.
  */
 
-export const ISO_OVERVIEW_TITLE = 'Iso overview';
+export const ISO_OVERVIEW_TITLE = 'ISO Overview';
 
 export interface IsoOverviewColumn {
   key: string; label: string; sortable: boolean;

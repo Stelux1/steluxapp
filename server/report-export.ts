@@ -79,7 +79,7 @@ export function registerExportRoutes({ app, store, availability, readableRows }:
     const full = query(req, 'full') === 'ok'; const projectId = query(req, 'projectId');
     // The export has its own 87 columns (shared/weld-export.ts); the release profile only decides whether the LISL data is offered at all.
     if (availability && !(availability.reports.lisl || []).length) throw new AppError(404, 'This resource could not be found.');
-    const report = (buildWeldExport(rows, { siteId: full ? '' : query(req, 'siteId'), projectId: full || projectId === 'all' ? '' : projectId, includeCodes: parseIncludeCodes(req.query.includeCodes) }));
+    const report = (buildWeldExport(rows, { siteId: full ? '' : query(req, 'siteId'), projectId: full || projectId === 'all' ? '' : projectId, isoId: full ? '' : query(req, 'isoId'), includeCodes: parseIncludeCodes(req.query.includeCodes) }));
     if (!report.rows.length) throw new AppError(404, 'No welds found for this export.');
     res.setHeader('Cache-Control', 'no-store'); res.attachment('blitzkrieg-export-welds.xlsx');
     await weldExportWorkbook(report).xlsx.write(res); res.end();

@@ -12,6 +12,10 @@ function narrowToProjects(rows: Record<string, Row[]>, projectRows: Row[], sites
   scoped.isometrics = (rows.isometrics || []).filter(row => projects.has(String(row.projectId)));
   const isos = new Set(scoped.isometrics.map(row => row.id));
   for (const key of ['welds', 'spools', 'revisions', 'iso_materials', 'calculation_lines', 'cut_list', 'releases', 'flanges', 'visual_reports']) scoped[key] = (rows[key] || []).filter(row => isos.has(String(row.isoId)));
+  if (rows.qa_assignments) {
+    const siteIds = new Set(sites.map(site => site.id));
+    scoped.qa_assignments = rows.qa_assignments.filter(row => siteIds.has(String(row.siteId)) && (!row.projectId || projects.has(String(row.projectId))));
+  }
   // A punch item belongs to an isometric of the projects, or to one of the projects itself.
   scoped.punchlists = (rows.punchlists || []).filter(row => row.isoId ? isos.has(String(row.isoId)) : projects.has(String(row.projectId)));
   // Service requests (Request archive) follow their spool or material requirement (scn-SC-D6).

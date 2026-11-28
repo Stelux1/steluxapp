@@ -1,22 +1,17 @@
+import { previewPdf } from './pdf-preview.ts';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { BookOpen, Download, Loader2 } from 'lucide-react';
+import { BookOpen, FileText, Loader2 } from 'lucide-react';
 import type { Row } from '../shared/types.ts';
 import { BOOK_GROUPING_LABELS, BOOK_GROUPINGS, type BookGrouping, type BookPartsResponse } from '../shared/iso-book.ts';
 import { api, ApiError, currentPilot } from './api.ts';
 import { Modal } from './components.tsx';
 
 /** The merged book as a blob: a POST (the choice is a body, not a URL), with the pilot of the current page. */
-async function bookBlob(body: unknown): Promise<{ blob: Blob; fileName: string; pages: number }> {
+async function bookBlob(body: unknown): Promise<{ blob: Blob; pages: number }> {
   const pilot = currentPilot();
   const response = await fetch('/api/iso-book', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Stelux-Request': '1', ...(pilot ? { 'X-Stelux-Pilot': pilot } : {}) }, body: JSON.stringify(body) });
   if (!response.ok) { const failure = await response.json().catch(() => ({})) as { error?: string }; throw new ApiError(failure.error || 'The ISO Book could not be created. Try again.', response.status); }
-  const disposition = response.headers.get('content-disposition') || '';
-  return { blob: await response.blob(), fileName: /filename="([^"]+)"/.exec(disposition)?.[1] || 'ISO-Book.pdf', pages: Number(response.headers.get('x-iso-book-pages')) || 0 };
-}
-function save(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob), link = document.createElement('a');
-  link.href = url; link.download = fileName; document.body.appendChild(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  return { blob: await response.blob(), pages: Number(response.headers.get('x-iso-book-pages')) || 0 };
 }
 
 /**
@@ -52,16 +47,20 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
     event.preventDefault(); if (!ordered.length || !picked.length) return;
     setBusy(true); setError(''); setDone('');
     try {
-      const result = await bookBlob({ isoIds: picked, parts: ordered, grouping });
-      save(result.blob, result.fileName);
-      setDone(`The ISO Book was downloaded (${result.pages} ${result.pages === 1 ? 'page' : 'pages'}). Files that could not be placed in it are listed on its last page.`);
-    } catch (failure) { setError(failure instanceof ApiError ? failure.message : 'The ISO Book could not be created. Try again.'); } finally { setBusy(false); }
+      let pages = 0;
+      await previewPdf(async () => {
+        const result = await bookBlob({ isoIds: picked, parts: ordered, grouping });
+        pages = result.pages;
+        return result.blob;
+      });
+      setDone(`The ISO Book opened in a new tab (${pages} ${pages === 1 ? 'page' : 'pages'}). Files that could not be placed in it are listed on its last page.`);
+    } catch (failure) { setError(failure instanceof Error ? failure.message : 'The ISO Book could not be created. Try again.'); } finally { setBusy(false); }
   }
   return <Modal title="ISO Book" subtitle={picked.length ? title : 'Choose isometrics'} onClose={onClose} wide>
     <form onSubmit={event => void generate(event)} aria-busy={busy || loading} className="iso-book-form">
       <div className="modal-body">
         {error && <div className="alert error" role="alert">{error}</div>}
-        {done && <div className="alert success" role="status"><Download size={15} aria-hidden="true"/> {done}</div>}
+        {done && <div className="alert success" role="status"><FileText size={15} aria-hidden="true"/> {done}</div>}
         {choose && <fieldset className="iso-book-isos"><legend>Isometrics</legend>
           <div className="iso-book-bulk"><button type="button" className="text-link" onClick={() => setPicked(isos.map(iso => iso.id))}>Check all</button><button type="button" className="text-link" onClick={() => setPicked([])}>Clear</button><span role="status">{picked.length} of {isos.length} checked</span></div>
           {isos.length ? <ul>{isos.map(iso => <li key={iso.id}><label><input type="checkbox" checked={picked.includes(iso.id)} onChange={event => { setPicked(old => event.target.checked ? [...old, iso.id] : old.filter(item => item !== iso.id)); setDone(''); }}/><span>{String(iso.isoNo)}</span></label></li>)}</ul> : <p className="muted">This project has no isometrics yet.</p>}
@@ -90,14 +89,4 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
 export function IsoBookButton({ iso }: { iso: Row }) {
   const [open, setOpen] = useState(false);
   return <><button className="btn" onClick={() => setOpen(true)}><BookOpen size={15}/>ISO Book</button>{open && <IsoBookDialog isos={[iso]} onClose={() => setOpen(false)}/>}</>;
-}
-/** Selection bar of the isometrics list: one book for every checked isometric. */
-export function IsoBookSelectionButton({ isos }: { isos: Row[] }) {
-  const [open, setOpen] = useState(false);
-  return <><button onClick={() => setOpen(true)}><BookOpen size={14}/>ISO Book for checked isometrics</button>{open && <IsoBookDialog isos={isos} onClose={() => setOpen(false)}/>}</>;
-}
-/** "Generate multiple books" of a project: the isometrics are checked inside the dialog. */
-export function IsoBookProjectButton({ isos }: { isos: Row[] }) {
-  const [open, setOpen] = useState(false);
-  return <><button className="btn" onClick={() => setOpen(true)}><BookOpen size={15}/>Generate multiple books</button>{open && <IsoBookDialog isos={isos} choose onClose={() => setOpen(false)}/>}</>;
 }

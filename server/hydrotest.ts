@@ -69,13 +69,14 @@ function releaseSystem(store: Store, data: Input, actor: Actor): Result {
   const spools = spoolsOfSystem(system.id, { spools: store.list('spools'), isometrics: store.list('isometrics') });
   for (const { spool } of spools) store.get('spools', spool.id);
   const types = Array.isArray(data.includeDocuments) ? [...new Set(data.includeDocuments.map(str))].filter(Boolean) : [];
-  const unknown = types.filter(type => !HYDROTEST_DOCUMENT_TYPES.includes(type));
-  if (unknown.length) throw new AppError(422, `Choose documents of these types: ${HYDROTEST_DOCUMENT_TYPES.join(', ')}.`, { includeDocuments: 'Choose one of the document types.' });
+  const available = [...new Set([...HYDROTEST_DOCUMENT_TYPES, ...store.list('attachments').filter(file => file.entityType === 'test_systems' && file.entityId === system.id).map(file => str(file.documentType)).filter(Boolean)])];
+  const unknown = types.filter(type => !available.includes(type));
+  if (unknown.length) throw new AppError(422, `Choose documents of these types: ${available.join(', ')}.`, { includeDocuments: 'Choose one of the document types.' });
   const values: Input = {};
   for (const field of HYDROTEST_REQUEST_RESOURCE.fields) if (data[field.name] !== undefined && !['spoolIds', 'includeDocuments', 'result'].includes(field.name)) values[field.name] = data[field.name];
   values.testSystemId = system.id;
   values.recordNo = str(data.recordNo) || store.next('HTR');
-  values.includeDocuments = JSON.stringify(HYDROTEST_DOCUMENT_TYPES.filter(type => types.includes(type)));
+  values.includeDocuments = JSON.stringify(available.filter(type => types.includes(type)));
   values.spoolIds = JSON.stringify(spools.map(entry => entry.spool.id));
   const record = store.create('hydrotest_requests', values, actor);
   return { resource: 'hydrotest_requests', record };

@@ -181,7 +181,7 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
   // Page areas (the Weld dashboard 35, Export welds 81, …) need their own Show as well.
   const rights: MenuRights = { delivered: path => pageAvailable(user.availability, path, RESOURCES), canRecord, canReadReport, canArea };
   const restricted = (item: PilotItem) => pilotItemState(item, rights) === 'no-rights';
-  const groups = state.pilot.groups.map(group => ({ ...group, items: group.items.filter(item => pilotItemState(item, rights) !== 'hidden') })).filter(group => group.items.length);
+  const groups = state.pilot.groups.map(group => ({ ...group, items: group.items.filter(item => pilotItemState(item, rights) !== 'hidden') })).filter(group => group.items.length || group.title === 'Start');
   const items = groups.flatMap(group => group.items);
   const here = (item: PilotItem) => { const to = target(item); return Boolean(to) && pathOnly(to!) === location.pathname; };
   const active = items.find(item => here(item) && queryOf(target(item)!) && queryOf(target(item)!) === location.search) || items.find(item => here(item) && !queryOf(target(item)!));
@@ -189,19 +189,29 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
   const entry = (item: PilotItem) => item.action
     ? <button key={item.label} type="button" className={`sub-nav-item pilot-nav-button${restricted(item) ? ' no-rights' : ''}`} aria-disabled={restricted(item) || undefined} title={restricted(item) ? NO_RIGHTS_TEXT : undefined} onClick={() => { setPanel(null); if (restricted(item)) return; onPassword(); }}>{item.label}</button>
     : <Link key={item.label} to={target(item)!} className={`sub-nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined} title={restricted(item) ? NO_RIGHTS_TEXT : undefined} onClick={() => setPanel(null)}>{item.label}</Link>;
-  if (collapsed) return <>{groups.map(group => {
-    const Icon = GROUP_ICONS[group.icon], current = group.items.includes(active!), open = panel?.title === group.title, only = group.items.length === 1 && !group.items[0].action ? group.items[0] : null;
+  const groupEntries = (group: Pilot['groups'][number]) => group.sections ? group.sections.map(section => {
+    const visible = section.items.filter(item => group.items.includes(item));
+    return visible.length ? <div className="pilot-nav-section" key={section.title}><span>{section.title}</span>{visible.map(entry)}</div> : null;
+  }) : group.items.map(entry);
+  if (collapsed) return <>{groups.filter(group => group.items.length).map(group => {
+    const Icon = GROUP_ICONS[group.icon], current = group.items.includes(active!), open = panel?.title === group.title, only = !group.sections && group.items.length === 1 && !group.items[0].action ? group.items[0] : null;
     // A group of one page (Start → Dashboard) opens that page directly.
     if (only) return <div key={state.pilot.key + group.title} className="nav-rail-group"><Link to={target(only)!} className={`nav-rail-button${current ? ' active' : ''}${restricted(only) ? ' no-rights' : ''}`} aria-disabled={restricted(only) || undefined} aria-label={only.label} title={only.label} aria-current={current ? 'page' : undefined}><Icon size={18}/></Link></div>;
     return <div key={state.pilot.key + group.title} ref={open ? panelGroup : undefined} className={`nav-rail-group${open ? ' open' : ''}`}>
       <button type="button" className={`nav-rail-button${current ? ' active' : ''}`} aria-label={group.title} title={open ? undefined : group.title} aria-haspopup="true" aria-expanded={open}
         onClick={event => { panelButton.current = event.currentTarget; setPanel(open ? null : { title: group.title, top: event.currentTarget.getBoundingClientRect().top }); }}><Icon size={18}/></button>
-      {open && <div ref={panelBox} className="nav-flyout" role="group" aria-label={group.title} style={{ top: panel!.top }}><strong className="nav-flyout-title">{group.title}</strong>{group.items.map(entry)}</div>}
+      {open && <div ref={panelBox} className="nav-flyout" role="group" aria-label={group.title} style={{ top: panel!.top }}><strong className="nav-flyout-title">{group.title}</strong>{groupEntries(group)}</div>}
     </div>;
   })}</>;
-  return <>{groups.map(group => { const Icon = GROUP_ICONS[group.icon]; return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group" open={group.items.includes(active!)}>
+  return <>{groups.map(group => { const Icon = GROUP_ICONS[group.icon];
+    if (group.pinned) {
+      const item = group.items[0];
+      return <Link key={group.title} to={target(item)!} className={`nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined}><Icon size={15}/>{item.label}</Link>;
+    }
+    if (!group.items.length) return <div key={group.title} className="nav-item pilot-nav-empty"><Icon size={15}/>{group.title}</div>;
+    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group" open={group.items.includes(active!)}>
     <summary><span className="nav-group-title"><Icon size={15}/>{group.title}</span><ChevronDown size={13}/></summary>
-    {group.items.map(entry)}
+    {groupEntries(group)}
   </details>; })}</>;
 }
 

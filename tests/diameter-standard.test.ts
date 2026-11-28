@@ -125,7 +125,7 @@ test('the date filter is gone from Weld diameters and the MTO catalogs and stays
   const source = readFileSync(new URL('../client/records.tsx', import.meta.url), 'utf8');
   assert.match(source, /const NO_DATE_FILTER = \['diameters', 'material_parts', 'material_types', 'uoms', 'spool_names', 'operation_phases', 'suppliers'\];/);
   assert.ok(source.includes("{!NO_DATE_FILTER.includes(resourceKey) && <><FieldInput field={{name:'_from',label:'From date'"), 'date inputs skipped for those lists');
-  assert.ok(source.includes("{resourceKey !== 'diameters' && (isoList || !NO_DATE_FILTER.includes(resourceKey) || refFields.length > 0"), 'Filters button only where something can be filtered');
+  assert.ok(source.includes("{resourceKey !== 'diameters' && (!NO_DATE_FILTER.includes(resourceKey) || refFields.length > 0"), 'Filters button only where something can be filtered');
   assert.ok(source.includes("name:'_to',label:'To date'"), 'the other lists keep their date range');
 });
 

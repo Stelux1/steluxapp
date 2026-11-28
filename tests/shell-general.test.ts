@@ -266,7 +266,7 @@ test('a menu item the profile may not open stays in the menu, marked no-rights; 
   const weld = PILOT_MAP.weld, items = weld.groups.flatMap(group => group.items), byLabel = (label: string) => items.find(item => item.label === label)!;
   assert.equal(pilotItemState(byLabel('Welders'), rights), 'no-rights'); assert.equal(pilotItemState(byLabel('Dashboard'), rights), 'open');
   assert.equal(pilotItemState(byLabel('Welders'), { ...rights, delivered: () => false }), 'hidden', 'a page that is not delivered is not listed');
-  assert.equal(pilotItemState(byLabel('Iso overview'), rights), 'no-rights');
+  assert.equal(pilotItemState(byLabel('ISO Overview'), rights), 'no-rights');
   assert.equal(pilotPageState(weld, '/welding/nothing', rights), 'unlisted'); assert.equal(pilotPageState(weld, pilotItemPath(byLabel('Welders'))!, rights), 'no-rights'); assert.equal(pilotPageState(weld, '/workspace/sites', rights), 'unlisted');
   assert.equal(pilotPageState(weld, '/workspace/isometrics/x', rights), 'unlisted');
   const html = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(PilotNoRights)));

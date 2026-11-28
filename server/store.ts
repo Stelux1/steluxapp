@@ -267,7 +267,10 @@ export class Store {
     if (key === 'company_data') { const prefix = normalizeArticlePrefix(data.articlePrefix); data.articlePrefix = prefix; const message = articlePrefixError(prefix); if (message) errors.articlePrefix ??= message; }
     if (key === 'ndt_defect_codes' && actor.id !== SYSTEM.id) data.system = existing?.system === true;
     if (key === 'isometrics') { const iso = existing ?? data as unknown as Row; Object.assign(errors, isoInputErrors(data, existing, iso.id ? isoBudgets(iso, { iso_materials: this.list('iso_materials').filter(line => line.isoId === iso.id), materials: this.list('materials'), custom_materials: this.list('custom_materials'), operation_phases: this.list('operation_phases') }) : undefined)); }
-    if (key === 'hydrotest_requests' || key === 'attachments') Object.assign(errors, hydrotestErrors(key, data));
+    if (key === 'qa_assignments' && data.projectId && !errors.projectId && this.get('projects', data.projectId).siteId !== data.siteId) {
+      errors.projectId = 'Choose a subproject of this main project.';
+    }
+    if (key === 'hydrotest_requests' || key === 'attachments') Object.assign(errors, hydrotestErrors(key, data, key === 'attachments' && data.entityType === 'test_systems' ? this.list('attachment_names') : []));
     this.guardTestSystem(key, { ...existing, ...data } as Row); if (existing) this.guardTestSystem(key, existing);
     // A test system is approved only once a signed document (PDF) is uploaded for it; the system user (seeds, imports) is not held to it.
     if (key === 'test_systems' && actor.id !== SYSTEM.id && data.accepted === TS_APPROVED && existing?.accepted !== TS_APPROVED && !(existing && hasSignedDocument(existing.id, { hydrotest_results: this.list('hydrotest_results'), attachments: this.list('attachments') }))) errors.accepted = APPROVAL_NEEDS_DOCUMENT;

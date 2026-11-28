@@ -67,6 +67,10 @@ export interface User {
 }
 export interface AuditEvent { id: string; entityType: string; entityId: string; action: string; summary: string; actorId: string; actorName: string; createdAt: string; }
 export interface Bootstrap { user: User; rows: Record<string, Row[]>; activity: AuditEvent[];
+  /** Attachment type names available to users opening Hydrotest release. */
+  hydrotestTypes?: string[];
+  /** Cores in which the account may open isometrics in the active main project. */
+  isoCores?: NonNullable<User['pilots']>;
   /** Pilots profile: the server summary of every visible isometric, by id (aggregates only; see shared/iso-summary.ts). */
   isoSummaries?: Record<string, import('./iso-summary.ts').IsoSummary>;
   /** Pilots profile: Status (%) of every visible project, by id (shared/iso-summary.ts `projectStatuses`). */

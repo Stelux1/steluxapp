@@ -1,7 +1,8 @@
+import { previewPdf } from './pdf-preview.ts';
 import { useId, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, FileText, Loader2 } from 'lucide-react';
-import { ApiError, apiBlob } from './api.ts';
+import { apiBlob } from './api.ts';
 import { Dropdown, Modal } from './components.tsx';
 import { activeRows, useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
@@ -38,17 +39,11 @@ function ReportDialog({ report, filters, defaultTo, onClose }: { report: Dashboa
     const query = reportQuery(report, filters, values, { defaultTo, siteId });
     const refusal = reportRefusal(report, query);
     if (refusal) { setError(refusal.message); return; }
-    // Opened now, while the click still counts, and pointed at the PDF once it is made.
-    const tab = window.open('', '_blank');
     setBusy(true);
     try {
-      const blob = await apiBlob(`/pdf/${report.key}?${new URLSearchParams(query)}`);
-      const url = URL.createObjectURL(blob);
-      if (tab) tab.location.href = url;
-      else { const link = document.createElement('a'); link.href = url; link.download = `${report.label.replace(/[^A-Za-z0-9]+/g, '-')}.pdf`; document.body.appendChild(link); link.click(); link.remove(); }
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await previewPdf(() => apiBlob(`/pdf/${report.key}?${new URLSearchParams(query)}`));
       onClose();
-    } catch (problem) { tab?.close(); setError(problem instanceof ApiError ? problem.message : 'The PDF could not be created. Try again.'); }
+    } catch (problem) { setError(problem instanceof Error ? problem.message : 'The PDF could not be created. Try again.'); }
     finally { setBusy(false); }
   }
   return <Modal title={report.title} onClose={onClose}>

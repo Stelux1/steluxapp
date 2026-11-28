@@ -177,7 +177,7 @@ test('Disable welds sorting: the flag is read from the isometric, the menu entry
 
 test('Options menu (client change list 22.11.2026): weld entries first, then the isometric, destructive last; no sorting switch, no Upload NDT', () => {
   assert.deepEqual(WELD_OPTIONS_MENU.map(entry => entry.label), ['Add welds', 'Mass edit welds', 'Visual inspection', 'Generate Mass NDT-Pre request', 'Generate Mass NDT request', 'Generate Mass Pre-HT/PWHT request', 'Upload Pre-HT/PWHT on multiple welds', 'Show deleted welds',
-    'Edit isometric', 'Progress quantities', 'Spools', 'Drawing documents', 'Attachments', 'Punch list', 'Audit trail', 'Set phase', 'Open Data LISL', 'Open in other Core', 'Delete selected', 'Delete isometric']);
+    'Edit isometric', 'Progress quantities', 'Spools', 'Drawing documents', 'Attachments', 'Punch list', 'Audit trail', 'Set phase', 'Open Data LISL', 'Delete selected', 'Delete isometric']);
   assert.deepEqual(WELD_OPTIONS_MENU.filter(entry => entry.group === 'danger').map(entry => entry.label), ['Delete selected', 'Delete isometric'], 'destructive entries last');
   assert.equal(WELD_OPTIONS_MENU.some(entry => /Upload NDT|sorting/i.test(entry.label)), false);
   assert.equal(new Set(WELD_OPTIONS_MENU.map(entry => entry.key)).size, WELD_OPTIONS_MENU.length, 'one entry per key');

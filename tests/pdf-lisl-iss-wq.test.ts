@@ -83,10 +83,9 @@ test('pdfText keeps the German letters (ß ä ö ü are in WinAnsi) and the elli
   assert.equal(pdfText('ẞ'), 'SS', 'capital sharp s has no WinAnsi glyph');
 });
 
-test('the Reports menu lists the three owner-specific forms with the exact labels', () => {
+test('the Reports menu omits the three withdrawn owner-specific forms', () => {
   const labels = PDF_MENU.map(item => item.label);
-  for (const label of ['LISL Report [ISS]', 'LISL Report [WQ]', 'LISL Report [WQ ver 2]']) assert.ok(labels.includes(label), label);
-  for (const key of ['lisl-iss', 'lisl-wq', 'lisl-wq2']) assert.equal(PDF_MENU.find(item => item.key === key)?.report, 'lisl');
+  for (const label of ['LISL Report [ISS]', 'LISL Report [WQ]', 'LISL Report [WQ ver 2]']) assert.ok(!labels.includes(label), label);
 });
 
 test('method columns: technique by process name, then by group name; one small table per form', () => {

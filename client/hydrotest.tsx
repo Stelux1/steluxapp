@@ -1,7 +1,8 @@
+import { openPdfPreview, showPdfPreview } from './pdf-preview.ts';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Check, ChevronDown, Download, ExternalLink, FileText, FolderOpen, Loader2, MoveRight, Paperclip, Pencil, Play, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react';
-import { HYDROTEST_ACTIONS, HYDROTEST_DOCUMENT_TYPES, NO_TEST_SYSTEM, PDF_ONLY, SPOOL_COLUMNS, TS_APPROVED, TS_NOT_SET, colourMeaning, hasSignedDocument, isPdfName, spoolColour, spoolFacts, spoolTestSystemId, testSystemColour, type HydrotestColour } from '../shared/hydrotest.ts';
+import { HYDROTEST_ACTIONS, HYDROTEST_DOCUMENT_TYPES, documentTypeOrder, hydrotestDocumentTypes, NO_TEST_SYSTEM, PDF_ONLY, SPOOL_COLUMNS, TS_APPROVED, TS_NOT_SET, colourMeaning, hasSignedDocument, isPdfName, spoolColour, spoolFacts, spoolTestSystemId, testSystemColour, type HydrotestColour } from '../shared/hydrotest.ts';
 import type { Row } from '../shared/types.ts';
 import { ApiError, api, apiBlob, apiUrl, formatDate, formatNumber, post } from './api.ts';
 import { useWorkspace, activeRows } from './context.tsx';
@@ -175,24 +176,28 @@ function MoveDialog({ spoolIds, onClose }: { spoolIds: string[]; onClose: () => 
 const RELEASE_ACTION = HYDROTEST_ACTIONS.find(action => action.key === 'hydrotest-release')!;
 /** "Hydrotest release" of the filtered test system: the dialog's fields, the files to include, then the Pressure Test Plan as PDF. */
 function ReleaseDialog({ system, onClose }: { system: Row; onClose: () => void }) {
-  const { rows, refresh } = useWorkspace();
+  const { rows, refresh, hydrotestTypes } = useWorkspace();
   const fields = RELEASE_ACTION.fields.filter(field => !field.hidden && field.name !== 'includeDocuments' && field.name !== 'includeIsometrics');
   const [values, setValues] = useState<Record<string, unknown>>(() => ({ engineerId: activeRows(rows, 'qa_engineers')[0]?.id ?? '', includeIsometrics: false }));
   const [include, setInclude] = useState<string[]>([]); const [busy, setBusy] = useState(false), [error, setError] = useState(''), [errors, setErrors] = useState<Record<string, string>>({});
-  const [done, setDone] = useState<{ path: string; recordNo: string } | null>(null);
-  const attached = HYDROTEST_DOCUMENT_TYPES.filter(type => activeRows(rows, 'attachments').some(file => file.entityType === 'test_systems' && file.entityId === system.id && file.documentType === type));
+  const [done, setDone] = useState<{ path: string; recordNo: string; opened: boolean } | null>(null);
+  const systemFiles = activeRows(rows, 'attachments').filter(file => file.entityType === 'test_systems' && file.entityId === system.id);
+  const attached = [...new Set([...(hydrotestTypes ?? hydrotestDocumentTypes(rows.attachment_names)), ...systemFiles.map(file => text(file.documentType)).filter(Boolean)])]
+    .filter(type => systemFiles.some(file => file.documentType === type));
   async function submit() {
     setBusy(true); setError(''); setErrors({});
+    let tab: Window | undefined;
     try {
+      tab = openPdfPreview();
       const { record } = await post<{ record: Row }>('/actions/hydrotest-release', { ...values, testSystemId: system.id, includeDocuments: include });
       const path = `/pdf/hydrotest-request?requestId=${encodeURIComponent(record.id)}`;
-      const blob = await apiBlob(path), url = URL.createObjectURL(blob), link = document.createElement('a');
-      link.href = url; link.download = `Pressure-Test-Plan-${text(system.name).replace(/[^A-Za-z0-9._-]+/g, '-')}-${text(record.recordNo).replace(/[^A-Za-z0-9._-]+/g, '-')}.pdf`; document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setDone({ path, recordNo: text(record.recordNo) }); await refresh().catch(() => undefined);
-    } catch (problem) { setError((problem as Error).message); setErrors((problem as ApiError).fields || {}); } finally { setBusy(false); }
+      setDone({ path, recordNo: text(record.recordNo), opened: false });
+      await showPdfPreview(tab, () => apiBlob(path));
+      setDone({ path, recordNo: text(record.recordNo), opened: true });
+    } catch (problem) { tab?.close(); setError((problem as Error).message); setErrors((problem as ApiError).fields || {}); }
+    finally { if (tab) await refresh().catch(() => undefined); setBusy(false); }
   }
-  if (done) return <Modal title="Hydrotest release" subtitle={text(system.name)} onClose={onClose}><div className="modal-body"><div className="alert success" role="status">The Pressure Test Plan {done.recordNo} was downloaded. <a className="text-link" href={apiUrl(done.path)} target="_blank" rel="noreferrer">Open in a new tab<ExternalLink size={13} aria-hidden="true"/></a></div></div><div className="modal-footer"><button className="btn" onClick={onClose}>Close</button></div></Modal>;
+  if (done) return <Modal title="Hydrotest release" subtitle={text(system.name)} onClose={onClose}><div className="modal-body"><div className="alert success" role="status">The Pressure Test Plan {done.recordNo} {done.opened ? 'opened in a new tab.' : 'was created.'} <a className="text-link" href={apiUrl(done.path)} target="_blank" rel="noreferrer">Open in a new tab<ExternalLink size={13} aria-hidden="true"/></a></div>{error && <div className="alert error" role="alert">{error}</div>}</div><div className="modal-footer"><button className="btn" onClick={onClose}>Close</button></div></Modal>;
   return <ActionModal title="Hydrotest release" subtitle={text(system.name)} submit="Confirm" busy={busy} error={error} onSubmit={() => void submit()} onClose={onClose} wide>
     <div className="form-grid">{fields.map(field => <FieldInput key={field.name} field={field} value={values[field.name]} values={values} error={errors[field.name]} onChange={value => setValues(old => ({ ...old, [field.name]: value }))}/>)}</div>
     <fieldset className="field hydrotest-include"><legend>Include files in hydrotest release</legend>
@@ -253,11 +258,28 @@ function ResultsHistory({ systemId, onClose }: { systemId: string; onClose: () =
 
 /** "Attachments" of a test system: custom documents (PDF only, several at once), "Check for delete" and Save. */
 function DocumentsDialog({ system, onClose }: { system: Row; onClose: () => void }) {
-  const { rows, canRecord, canRun, refresh, notify } = useWorkspace();
+  const { rows, canRecord, canRun, refresh, notify, hydrotestTypes } = useWorkspace();
   const [type, setType] = useState(HYDROTEST_DOCUMENT_TYPES[0]), [files, setFiles] = useState<File[]>([]), [remove, setRemove] = useState<string[]>([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [newType, setNewType] = useState('');
+  const types = hydrotestTypes ?? hydrotestDocumentTypes(rows.attachment_names);
+  const mayAddType = canRecord('attachment_names', 'insert');
+  async function addType() {
+    const name = newType.trim();
+    if (!name) return;
+    setBusy(true); setError('');
+    try {
+      const existing = types.find(type => type.toLowerCase() === name.toLowerCase());
+      if (existing) setType(existing);
+      else {
+        const { record } = await post<{ record: Row }>('/records/attachment_names', { name, hydrotest: true, isoBook: false });
+        await refresh(); setType(text(record.name));
+      }
+      setNewType('');
+    } catch (problem) { setError((problem as Error).message); } finally { setBusy(false); }
+  }
   const list = activeRows(rows, 'attachments').filter(item => item.entityType === 'test_systems' && item.entityId === system.id)
-    .sort((a, b) => HYDROTEST_DOCUMENT_TYPES.indexOf(text(a.documentType)) - HYDROTEST_DOCUMENT_TYPES.indexOf(text(b.documentType)) || text(a._createdAt).localeCompare(text(b._createdAt)));
+    .sort((a, b) => documentTypeOrder(types, a.documentType) - documentTypeOrder(types, b.documentType) || text(a._createdAt).localeCompare(text(b._createdAt)));
   const mayUpload = canRecord('test_systems', 'import', system), mayDelete = canRun('hydrotest-documents', {});
   async function save() {
     if (files.some(file => !isPdfName(file.name))) { setError(PDF_ONLY); return; }
@@ -271,9 +293,15 @@ function DocumentsDialog({ system, onClose }: { system: Row; onClose: () => void
   }
   return <ActionModal title="Attachments" subtitle={text(system.name)} submit="Save" busy={busy} error={error} onSubmit={() => void save()} onClose={onClose} wide>
     {mayUpload && <div className="form-grid">
-      <div className="field"><label htmlFor="hydrotest-doc-type">Custom document type</label><select id="hydrotest-doc-type" value={type} onChange={event => setType(event.target.value)}>{HYDROTEST_DOCUMENT_TYPES.map(item => <option key={item}>{item}</option>)}</select></div>
+      <div className="field"><label htmlFor="hydrotest-doc-type">Custom document type</label><select id="hydrotest-doc-type" value={type} onChange={event => setType(event.target.value)}>{types.map(item => <option key={item}>{item}</option>)}</select></div>
       <div className="field"><label htmlFor="hydrotest-doc-file">Document</label><input id="hydrotest-doc-file" type="file" accept=".pdf" multiple onChange={event => setFiles([...(event.target.files || [])])}/><small className="field-hint">{PDF_ONLY} Several files at once; up to 20 MB each.</small></div>
     </div>}
+    {mayAddType && <fieldset className="field hydrotest-include" disabled={busy}>
+      <legend>Add a custom document type</legend>
+      <div className="row-buttons"><input type="text" aria-label="New document type" value={newType} onChange={event => setNewType(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void addType(); } }}/>
+        <button type="button" className="btn" disabled={!newType.trim()} onClick={() => void addType()}>Add type</button></div>
+    </fieldset>}
     {list.length ? <TableScroll><table className="data-table"><caption className="sr-only">Documents of {text(system.name)}</caption><thead><tr><th scope="col">Custom document type</th><th scope="col">File</th>{mayDelete && <th scope="col" className="select-cell">Check for delete</th>}</tr></thead><tbody>
       {list.map(file => <tr key={file.id}><td>{text(file.documentType)}</td><td><a className="text-link" target="_blank" rel="noopener noreferrer" href={apiUrl(`/files/${file.id}`)}><FileText size={13}/>{text(file.name)}</a><small className="muted hydrotest-sub">{formatNumber(Number(file.size) / 1024)} KB · {formatDate(file._createdAt)}</small></td>
         {mayDelete && <td className="select-cell"><input type="checkbox" aria-label={`Check ${file.name} for delete`} checked={remove.includes(file.id)} onChange={event => setRemove(old => event.target.checked ? [...old, file.id] : old.filter(id => id !== file.id))}/></td>}</tr>)}

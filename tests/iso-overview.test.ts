@@ -7,7 +7,7 @@ import type { Row } from '../shared/types.ts';
 const row = (id: string, data: Record<string, unknown> = {}): Row => ({ id, _version: 1, _archived: false, _createdAt: '2026-10-01T00:00:00.000Z', _updatedAt: '2026-10-01T00:00:00.000Z', ...data } as Row);
 
 test('the project Iso overview has the captured title, columns, menus and row options', () => {
-  assert.equal(ISO_OVERVIEW_TITLE, 'Iso overview');
+  assert.equal(ISO_OVERVIEW_TITLE, 'ISO Overview');
   // weld__welding__project-isometrics.txt:1097-1098 (the same in mto__projects__project-isometrics.txt:58): the check-all box is the selection column.
   assert.deepEqual(ISO_OVERVIEW_COLUMNS.map(column => column.label), ['ISO', 'IRN', 'Rev. no.', 'ITP No', 'Asset tag', 'Piping class', 'Drawing no. 1', 'NoBo', 'X Ray %', 'QA', 'PWHT', 'Priority', 'Status', 'Started', 'Options']);
   assert.deepEqual(ISO_OVERVIEW_COLUMNS.filter(column => !column.sortable).map(column => column.label), ['QA', 'Options']);

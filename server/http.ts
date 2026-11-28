@@ -30,6 +30,7 @@ import { assertFlangeFileAllowed, registerFlangeRoutes } from './flanges.ts';
 import { ISO_EXPORT_COLUMNS } from '../shared/iso-list.ts';
 import { SITE_EXPORT_COLUMNS } from '../shared/site-list.ts';
 import { priorityShort } from '../shared/priority.ts';
+import { hydrotestDocumentTypes } from '../shared/hydrotest.ts';
 import { isoSummariesFor, projectStatusesFor } from './iso-summary.ts';
 import { dropCompletionInput } from './releases.ts';
 import { projectInPilot } from '../shared/project-scope.ts';
@@ -221,8 +222,9 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
     const rows = Object.fromEntries(RESOURCES.filter(r =>r.key==='attachments'||canResource(user,r.key)).map(r => [r.key, readableRows(req, r.key, true)]));
     const activity = visibleAudit(req, store.activity(100));
     // Pilots: one summary per visible isometric and the Status (%) of each visible project (the same numbers in both pilots), and what Copy isometrics may carry.
-    const extra = pilots && user.pilot ? { isoSummaries: rows.isometrics ? isoSummariesFor(store, availability, pilotIsometrics(rows.isometrics, user.pilot)) : {}, projectStatus: rows.projects ? projectStatusesFor(store, availability, rows.projects) : {}, copyParts: access.copyParts(user.id, user.siteId), welderStamps: weldStamps(rows) } : {};
-    res.setHeader('Cache-Control', 'no-store'); res.json({ user, rows, activity, ...extra, ...siteRows, ...sessionSiteId });
+    const extra = pilots && user.pilot ? { isoSummaries: rows.isometrics ? isoSummariesFor(store, availability, pilotIsometrics(rows.isometrics, user.pilot)) : {}, projectStatus: rows.projects ? projectStatusesFor(store, availability, rows.projects) : {}, copyParts: access.copyParts(user.id, user.siteId), welderStamps: weldStamps(rows), isoCores: access.isoCores(user.id, user.siteId ?? '') } : {};
+    const hydrotestTypes = pilots && user.pilot === 'weld' && canResource(user, 'test_systems') ? hydrotestDocumentTypes(store.list('attachment_names')) : undefined;
+    res.setHeader('Cache-Control', 'no-store'); res.json({ user, rows, activity, hydrotestTypes, ...extra, ...siteRows, ...sessionSiteId });
   });
   // The company logo of Company data, for the application selector (any signed-in account: it is the workspace's own branding).
   app.get('/api/company-logo', (req, res) => {

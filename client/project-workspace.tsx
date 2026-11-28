@@ -1,5 +1,6 @@
 import { Fragment, useState, lazy, Suspense, type FormEvent, type ReactNode } from 'react';
 import { IsoFlangesCard } from './flanges.tsx';
+import { projectInPilot } from '../shared/project-scope.ts';
 import { ISO_PAGE_MENU, dataLislUrl, headingHasOptions, menuGroups } from '../shared/iso-pages.ts';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileStack, FolderKanban, LayoutGrid, List, MapPin, Pencil, Plus, ScanLine, Upload, FileText, Download, Loader2 } from 'lucide-react';
@@ -173,7 +174,7 @@ function DrawingDocuments({ documents }: { documents: Row[] }) {
  */
 export function IsometricWorkspace() {
   const { isoId = '' } = useParams();
-  const { rows, allRows, canRecord, canRun, canReadReport, hasFeature } = useWorkspace(); const pilot = usePilot();
+  const { rows, allRows, canRecord, canRun, canReadReport, hasFeature, isoCores } = useWorkspace(); const pilot = usePilot();
   const navigate = useNavigate(); const [phasing, setPhasing] = useState(false), [auditing, setAuditing] = useState(false), [attaching, setAttaching] = useState(false);
   const [editor, setEditor] = useState(''), [editingSpool, setEditingSpool] = useState<Row | undefined>(), [selectedTab, setTab] = useState(pilot?.pilot.key === 'mto' ? 'mto' : 'welds'), [upload, setUpload] = useState('');
   const [archiving, setArchiving] = useState(false), [quantities, setQuantities] = useState(false), [listing, setListing] = useState<'spools' | 'documents' | ''>('');
@@ -190,7 +191,10 @@ export function IsometricWorkspace() {
   const weldTabs = !pilot, mtoTabs = !pilot || pilot.pilot.key === 'mto';
   const tabs = lislPage ? [] : [...(weldTabs ? [['welds', 'LISL · Welds', welds.length]] : []), ...(mtoTabs ? (['mto', 'calculation', 'cut-list'] as const).filter(key => canReadReport(key) && !(pilot && key === 'calculation')).map(key => [key, key === 'mto' ? (pilot ? 'Materials' : 'MTO') : key === 'calculation' ? 'Calculation · MSPS' : 'Cut list', activeRows(rows, key === 'mto' ? 'iso_materials' : key === 'calculation' ? 'calculation_lines' : 'cut_list').filter(row => row.isoId === isoId).length]) : []), ...(canRecord('spools') ? [['spools', 'Spools', spools.length]] : []), ...(canRecord('attachments') ? [['documents', 'Documents', documents.length]] : [])];
   const tab = lislPage ? 'welds' : tabs.some(([key]) => key === selectedTab) ? selectedTab : String(tabs[0]?.[0] || '');
-  const otherPilot = pilot?.allowed.find(other => other.key !== pilot.pilot.key);
+  const otherPilot = pilot?.allowed.find(other => other.key !== pilot.pilot.key && isoCores?.includes(other.key));
+  const switchCore = otherPilot && project && projectInPilot(project, otherPilot.key)
+    ? <button type="button" className="btn" onClick={() => pilot!.openPilot(otherPilot.key, `/workspace/isometrics/${isoId}`)}>{otherPilot.title}</button>
+    : null;
   const canEdit = canRecord('isometrics', 'edit', iso), recordEntries = headingHasOptions(Boolean(pilot), tab);
   const editSpool = (spool?: Row) => { setEditingSpool(spool); setEditor('spools'); };
   const count = (value: number) => <span className="count-pill">{value}</span>;
@@ -206,7 +210,6 @@ export function IsometricWorkspace() {
       case 'set-phase': return recordEntries ? <button type="button" disabled={!canRun('phases', { isoIds: [iso.id] })} onClick={() => setPhasing(true)}>{label}</button> : null;
       // The full-field register (the former "LISL (all fields)" view), filtered on this isometric.
       case 'data-lisl': return lislPage && hasFeature('lisl') && canReadReport('lisl') && pagePilots('/welding/lisl').includes(pilot!.pilot.key) ? <Link to={dataLislUrl(iso)}>{label}</Link> : null;
-      case 'other-core': return otherPilot ? <button type="button" onClick={() => pilot!.openPilot(otherPilot.key, `/workspace/isometrics/${isoId}`)}>Open in {otherPilot.title}</button> : null;
       // The entry names what its dialog says: "Delete isometric" in the hosted profile (soft delete), "Archive isometric" where the dialog archives.
       case 'archive': return canRecord('isometrics', 'delete', iso) ? <button type="button" className="dropdown-danger" onClick={() => setArchiving(true)}>{hasFeature('pilots') ? label : 'Archive isometric'}</button> : null;
       default: return null;
@@ -221,7 +224,7 @@ export function IsometricWorkspace() {
       <li className="iso-switcher"><label className="sr-only" htmlFor="workspace-isometric">Switch isometric</label><select id="workspace-isometric" value={isoId} onChange={event => navigate(`/workspace/isometrics/${event.target.value}`)}>{isos.map(row => <option key={row.id} value={row.id}>{String(row.isoNo)}</option>)}</select><button type="button" className="icon-btn" aria-label="Previous isometric" disabled={index <= 0} onClick={() => navigate(`/workspace/isometrics/${isos[index - 1].id}`)}><ChevronLeft size={17}/></button><button type="button" className="icon-btn" aria-label="Next isometric" disabled={index + 1 >= isos.length} onClick={() => navigate(`/workspace/isometrics/${isos[index + 1].id}`)}><ChevronRight size={17}/></button><IsoStartedTag iso={iso}/></li>
       <li aria-current="page">{current}</li>
     </ol></nav>
-    <div className="iso-topline-actions">{actions}</div>
+    <div className="iso-topline-actions">{switchCore}{actions}</div>
   </div>;
   const header = <IsometricHeader iso={iso} project={project} documents={documents} onEditIsometric={canEdit ? () => setEditor('isometrics') : undefined} quantities={quantities} onQuantities={setQuantities}/>;
   const strips = <div className="iso-strips">

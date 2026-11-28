@@ -147,6 +147,7 @@ export const SITE_RULES: Record<string, SiteRule> = {
   // A welding wire belongs to one main project like a certificate, and so do ITPs, WPS methods and PQRs (client 20.11.2026).
   welding_wires: shared(SITE), itps: shared(SITE), wps: shared(SITE), pqr: shared(SITE),
   // Welding records
+  qa_assignments: via(PROJECT, SITE),
   welds: via(ISO),
   inspection_requests: via(['weldId', 'welds']),
   inspection_results: via(['weldId', 'welds'], ['requestId', 'inspection_requests']),

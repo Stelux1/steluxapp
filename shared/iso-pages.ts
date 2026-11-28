@@ -130,7 +130,7 @@ export interface IsoMenuEntry { key: string; label: string; group: IsoMenuGroup 
 /**
  * The page entries of the isometric page's Options menu, in order: what the old page heading, the tab strip and the
  * Progress card offered (D11: nothing loses its only entry point). A page renders only the entries it can act on; the
- * destructive entry comes last. `other-core` is labelled "Open in <Core>" by the page.
+ * destructive entry comes last.
  */
 export const ISO_PAGE_MENU: IsoMenuEntry[] = [
   { key: 'edit-isometric', label: 'Edit isometric', group: 'isometric' },
@@ -141,7 +141,6 @@ export const ISO_PAGE_MENU: IsoMenuEntry[] = [
   { key: 'audit-trail', label: 'Audit trail', group: 'isometric' },
   { key: 'set-phase', label: 'Set phase', group: 'isometric' },
   { key: 'data-lisl', label: 'Open Data LISL', group: 'isometric' },
-  { key: 'other-core', label: 'Open in other Core', group: 'isometric' },
   // The dialog behind it is "Delete isometric" (the isometric moves to the archived list): the entry says the same (D9).
   { key: 'archive', label: 'Delete isometric', group: 'danger' },
 ];

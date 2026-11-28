@@ -215,6 +215,18 @@ export function releaseAccess(store: Store, availability?: Availability) {
     if (!pilots) return user(base);
     return { id: base.id, name: base.name, email: base.email, profileId: base.profileId, availability, permissions: { ...NO_PERMISSIONS }, pilots: enterable(id) };
   }
+  /** Cores in which the account can open a shared isometric in the selected main project. */
+  function isoCores(id: string, siteId: string): PilotKey[] {
+    if (!siteId) return [];
+    const record = store.get('users', id);
+    return enterable(id).filter(pilot => {
+      const reach = allowedSites(store, record, pilot);
+      if (reach !== 'all' && !reach.has(siteId)) return false;
+      const account = inPilot(id, pilot, reach === 'all' ? undefined : siteId);
+      return account && ['sites', 'projects', 'isometrics'].every(key => canResource(account, key));
+    });
+  }
+
   /** Main projects the account may choose, and in which pilots (selector requests; no other records). */
   function mainProjects(id: string) {
     const output = new Map<string, { id: string; name: string; pilots: PilotKey[] }>();
@@ -284,7 +296,7 @@ export function releaseAccess(store: Store, availability?: Availability) {
     }
     return output;
   }
-  return { user, resource, visible, record, input, complete, links, weldRecord, archive, audit, project, present, pilotOf, pilotAccount, chooser, choiceRows, mainProjects, administrators, owner, copyParts, recipients,
+  return { user, resource, visible, record, input, complete, links, weldRecord, archive, audit, project, present, pilotOf, pilotAccount, chooser, choiceRows, mainProjects, isoCores, administrators, owner, copyParts, recipients,
     field: (key: string, name: string) => fieldAvailable(availability, key, name),
     result: (result: ReturnType<typeof import('./workflows.ts').runAction>) => {
       // Stock rows of an action result carry the old-model values like every delivered stock row.

@@ -1,8 +1,9 @@
+import { previewPdf } from './pdf-preview.ts';
 import { useId, useState, type FormEvent } from 'react';
 import { ChevronDown, ExternalLink, FileText, Loader2 } from 'lucide-react';
 import type { Row } from '../shared/types.ts';
 import { LISL_TYPES } from '../shared/pdf-lisl.ts';
-import { ApiError, apiBlob, apiUrl } from './api.ts';
+import { apiBlob, apiUrl } from './api.ts';
 import { Dropdown, Modal } from './components.tsx';
 import { useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
@@ -13,21 +14,13 @@ export type PdfPilot = 'weld' | 'mto';
 /** Where an entry is offered: the Reports menu of the isometric page, the Certifications page or the materials of an isometric (MTO Pilot). */
 export type PdfPage = 'isometric' | 'certifications' | 'materials' | 'projects';
 /**
- * One entry of the Reports menu (the order of the reference: LISL Report, A3, [GU], [MV], [ISS], [WQ], [WQ ver 2], [GU Rev 2], [GU Rev 3], Blank LISL template, Weld card, Weld labels, Punch list - blank, then ISO Book; `extra` entries such as Welder's summary follow it). Another document is one more entry: its server key (`/api/pdf/<key>`), label and dialog options.
+ * One entry of the isometric Reports menu. Another document is one more entry: its server key (`/api/pdf/<key>`), label and dialog options.
  * `pilots` and `page` say where it belongs (default: the isometric page of Weld Pilot); `scope: 'project'` entries are about a
  * project instead of one isometric; `resource` is the resource whose read permission shows the entry instead of a report.
  */
 export interface PdfMenuItem { key: string; label: string; options: Option[]; /** Report whose access rule shows the entry. */ report: string; pilots?: PdfPilot[]; page?: PdfPage; scope?: 'isometric' | 'project'; resource?: string; /** Not in the captured menu: listed after ISO Book. */ extra?: boolean }
 export const PDF_MENU: PdfMenuItem[] = [
-  { key: 'lisl', label: 'LISL Report', options: ['type', 'weldRecord', 'signature'], report: 'lisl' },
-  { key: 'lisl-a3', label: 'LISL Report (A3)', options: ['type', 'signature'], report: 'lisl' },
   { key: 'lisl-gu', label: 'LISL Report [GU]', options: ['type', 'weldRecord', 'signature'], report: 'lisl' },
-  { key: 'lisl-mv', label: 'LISL Report [MV]', options: ['type', 'weldRecord', 'signature'], report: 'lisl' },
-  { key: 'lisl-iss', label: 'LISL Report [ISS]', options: [], report: 'lisl' },
-  { key: 'lisl-wq', label: 'LISL Report [WQ]', options: [], report: 'lisl' },
-  { key: 'lisl-wq2', label: 'LISL Report [WQ ver 2]', options: [], report: 'lisl' },
-  { key: 'lisl-gu-rev2', label: 'LISL Report [GU Rev 2]', options: ['type', 'weldRecord', 'signature'], report: 'lisl' },
-  { key: 'lisl-gu-rev3', label: 'LISL Report [GU Rev 3]', options: ['type', 'weldRecord', 'signature'], report: 'lisl' },
   { key: 'lisl-blank', label: 'Blank LISL template', options: [], report: 'lisl' },
   { key: 'weld-cards', label: 'Weld card', options: ['welds', 'perPage'], report: 'weld-cards', pilots: ['weld'], page: 'isometric' },
   { key: 'weld-labels', label: 'Weld labels', options: ['welds', 'labelGrid'], report: 'weld-cards', pilots: ['weld'], page: 'isometric' },
@@ -91,12 +84,9 @@ export function PdfDialog({ item, iso, projectId = '', phaseId = '', onClose }: 
   async function generate(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setDone('');
     try {
-      const blob = await apiBlob(path);
-      const url = URL.createObjectURL(blob), link = document.createElement('a');
-      link.href = url; link.download = `${item.label.replace(/[^A-Za-z0-9]+/g, '-')}${iso ? `-${String(iso.isoNo).replace(/[^A-Za-z0-9._-]+/g, '-')}` : ''}.pdf`; document.body.appendChild(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setDone('The PDF was downloaded.');
-    } catch (e) { setError(e instanceof ApiError ? e.message : 'The PDF could not be created. Try again.'); } finally { setBusy(false); }
+      await previewPdf(() => apiBlob(path));
+      setDone('The PDF opened in a new tab.');
+    } catch (e) { setError(e instanceof Error ? e.message : 'The PDF could not be created. Try again.'); } finally { setBusy(false); }
   }
   return <Modal title={item.label} subtitle={iso ? String(iso.isoNo) : undefined} onClose={onClose}>
     <form onSubmit={event => void generate(event)} aria-busy={busy}>
