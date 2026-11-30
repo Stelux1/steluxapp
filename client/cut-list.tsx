@@ -12,6 +12,7 @@ import { api, apiUrl, formatDate, post } from './api.ts';
 import { EmptyState, Modal, TableScroll } from './components.tsx';
 import { ArchiveRecordDialog } from './archive-record.tsx';
 import { resourcePath } from './records.tsx';
+import { openPdfPreview } from './pdf-preview.ts';
 
 /** What a line row edits, as typed (numbers are parsed when the line is saved). */
 const TEXT_FIELDS = ['sheet', 'spoolId', 'dia', 'material', 'schedule'] as const;
@@ -175,11 +176,23 @@ export function CutListPanel({ iso }: { iso: Row }) {
 
 /** Complete Cut List: the confirmation before the program works the draft out, generates the PDF and locks it. */
 function CompleteDialog({ iso, revision, label, lines, total, onClose }: { iso: Row; revision?: Row; label: string; lines: number; total: number; onClose: () => void }) {
-  const { refresh, notify } = useWorkspace(); const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { canRecord, refresh, notify } = useWorkspace(); const [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function submit() {
     setBusy(true); setError('');
-    try { await post('/cut-list/complete', { isoId: iso.id, revisionId: String(revision?.id ?? '') }); await refresh(); notify(`${label} completed; the cut list document is in the Attachments of ${String(iso.isoNo)}.`); onClose(); }
-    catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+    let preview: Window | undefined;
+    if (canRecord('attachments')) {
+      try { preview = openPdfPreview(); } catch { /* Completion still saves the PDF in Attachments. */ }
+    }
+    try {
+      const { attachmentId } = await post<{ attachmentId: string }>('/cut-list/complete', { isoId: iso.id, revisionId: String(revision?.id ?? '') });
+      if (preview && !preview.closed) preview.location.replace(apiUrl(`/files/${attachmentId}`));
+      await refresh();
+      notify(`${label} completed. The cut list PDF is in Attachments.`);
+      onClose();
+    } catch (failure) {
+      preview?.close();
+      setError((failure as Error).message);
+    } finally { setBusy(false); }
   }
   return <Modal title="Complete Cut List" subtitle={`${String(iso.isoNo)} · ${label}`} onClose={onClose}>
     <div className="modal-body">{error && <div className="alert error" role="alert">{error}</div>}

@@ -1,3 +1,7 @@
+export class PdfPreviewClosedError extends Error {
+  constructor() { super('The PDF preview was closed.'); }
+}
+
 /** Reserve the tab during the click, before a report request can outlive browser user activation. */
 export function openPdfPreview() {
   const tab = window.open('', '_blank');
@@ -12,7 +16,7 @@ export function openPdfPreview() {
 export async function showPdfPreview(tab: Window, create: () => Promise<Blob>) {
   try {
     const blob = await create();
-    if (tab.closed) throw new Error('The PDF preview was closed.');
+    if (tab.closed) throw new PdfPreviewClosedError();
     const url = URL.createObjectURL(blob);
     tab.location.replace(url);
     const timer = window.setInterval(() => {

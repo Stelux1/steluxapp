@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { PdfPreviewClosedError, showPdfPreview } from '../client/pdf-preview.ts';
 import { PDF_MENU, pdfEntries } from '../client/pdf-reports.tsx';
 import { PDF_DOCUMENTS } from '../server/pdf/documents.ts';
 import { NDT_FORM_COLUMNS, COLUMN_TABLE } from '../shared/pdf-ndt-columns.ts';
@@ -32,4 +33,15 @@ test('one NDT column module: every form column has an id and a label, the [GU] t
     assert.equal(new Set(columns.map(column => column.id)).size, columns.length, `${form}: unique ids`);
   }
   assert.equal(COLUMN_TABLE.NDT.MT, 'MTPT'); assert.equal(COLUMN_TABLE['NDT PRE'].MT, 'MTPT_PRE'); assert.equal(COLUMN_TABLE.PWHT.any, 'PWHT');
+});
+
+test('closing the preview during PDF generation is reported separately from a generation failure', async () => {
+  let closed = false, saved = false;
+  const tab = { get closed() { return closed; }, close() { closed = true; } } as Window;
+  await assert.rejects(showPdfPreview(tab, async () => {
+    closed = true;
+    saved = true;
+    return new Blob(['%PDF'], { type: 'application/pdf' });
+  }), PdfPreviewClosedError);
+  assert.equal(saved, true);
 });

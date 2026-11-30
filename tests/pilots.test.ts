@@ -50,7 +50,7 @@ test('both pilots carry the reference titles, module colours and menu groups in 
     ['Export', ['Export Weld Data']],
   ]);
   assert.deepEqual(labels('mto', 'Projects data').slice(-2), ['Pick List archive', 'ISO Overview']);
-  for (const key of ['weld', 'mto'] as const) { const item = PILOT_MAP[key].groups.flatMap(group => group.items).find(entry => entry.label === 'ISO Overview')!; assert.equal(item.action, undefined); assert.equal(pilotItemPath(item), '/workspace/iso-overview'); assert.deepEqual(pilotItemResources(item), ['projects', 'isometrics']); }
+  for (const key of ['weld', 'mto'] as const) { const item = PILOT_MAP[key].groups.flatMap(group => group.items).find(entry => entry.label === 'ISO Overview')!; assert.equal(item.action, undefined); assert.equal(pilotItemPath(item), '/workspace/iso-overview'); assert.deepEqual(pilotItemResources(item), ['sites', 'projects', 'isometrics']); }
   // Reference items without a page in this application are not listed.
   for (const missing of ['ITP templates', 'WPS Designer', 'Form designer', 'My templates', 'Daily reporting', 'ISO PDF Import', 'Change theme']) assert.ok(!items.some(({ item }) => item.label === missing), missing);
 });

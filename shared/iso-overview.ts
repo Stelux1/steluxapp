@@ -1,4 +1,5 @@
 import type { Row } from './types.ts';
+import { ISO_EXPORT_COLUMNS, pwhtFlag, type IsoTextColumn } from './iso-list.ts';
 import { priorityLabel } from './priority.ts';
 
 /**
@@ -42,10 +43,20 @@ export const ISO_OVERVIEW_FILTERS: IsoFilterDef[] = [
   { key: 'material', label: 'Material', kind: 'select' }, { key: 'nomDiameter', label: 'Nominal diameter', kind: 'select' }, { key: 'zone', label: 'Zone / Area', kind: 'select' },
   { key: 'noBo', label: 'NoBo', kind: 'flag' }, { key: 'pwht', label: 'PWHT', kind: 'flag' },
 ];
+/** The former list's contains filters, alongside the overview's existing exact filters. */
+export const ISO_OVERVIEW_TEXT_FILTERS = ISO_EXPORT_COLUMNS.filter(column => column.key !== 'isoNo');
+
+export function isoOverviewTextFilterValue(iso: Row, key: IsoTextColumn, projectLabel: (id: string) => string): string {
+  if (key === 'projectId') return projectLabel(String(iso.projectId ?? ''));
+  if (key === 'priority') return priorityLabel(iso.priority);
+  return String(iso[key] ?? '');
+}
+
 export type IsoOverviewFilters = Record<string, string>;
 export const NO_OVERVIEW_FILTERS: IsoOverviewFilters = {};
 /** The value of an empty field in a select filter ("(empty)"): it matches the isometrics that have nothing there. */
 export const FILTER_EMPTY = '__empty__';
+export const PWHT_NO_WITH_VALUE = 'no-with-value';
 /** What a filter compares: Yes / No for a flag, else the trimmed text of the field. */
 export function filterValue(iso: Row, def: IsoFilterDef): string {
   return def.kind === 'flag' ? (iso[def.key] === true ? 'yes' : 'no') : String(iso[def.key] ?? '').trim();
@@ -54,6 +65,7 @@ export function matchesOverviewFilters(iso: Row, filters: IsoOverviewFilters, de
   return defs.every(def => {
     const wanted = (filters[def.key] ?? '').trim();
     if (!wanted) return true;
+    if (def.key === 'pwht' && wanted === PWHT_NO_WITH_VALUE) return pwhtFlag(iso) === false;
     const value = filterValue(iso, def);
     if (def.kind === 'text') return value.toLowerCase().includes(wanted.toLowerCase());
     return wanted === FILTER_EMPTY ? value === '' : value === wanted;

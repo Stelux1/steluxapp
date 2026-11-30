@@ -266,14 +266,24 @@ function DocumentsDialog({ system, onClose }: { system: Row; onClose: () => void
   const mayAddType = canRecord('attachment_names', 'insert');
   async function addType() {
     const name = newType.trim();
-    if (!name) return;
+    if (!name || busy) return;
     setBusy(true); setError('');
     try {
       const existing = types.find(type => type.toLowerCase() === name.toLowerCase());
       if (existing) setType(existing);
       else {
-        const { record } = await post<{ record: Row }>('/records/attachment_names', { name, hydrotest: true, isoBook: false });
-        await refresh(); setType(text(record.name));
+        const catalogEntry = activeRows(rows, 'attachment_names').find(row => text(row.name).toLowerCase() === name.toLowerCase());
+        if (catalogEntry && !canRecord('attachment_names', 'edit', catalogEntry)) {
+          setError('This name already exists in Attachment names. Ask a catalog editor to enable it for Hydrotest.');
+          return;
+        }
+        const { record } = catalogEntry
+          ? await api<{ record: Row }>(`/records/attachment_names/${encodeURIComponent(catalogEntry.id)}`, {
+              method: 'PUT', body: JSON.stringify({ hydrotest: true, _version: catalogEntry._version }),
+            })
+          : await post<{ record: Row }>('/records/attachment_names', { name, hydrotest: true, isoBook: false });
+        await refresh();
+        setType(text(record.name));
       }
       setNewType('');
     } catch (problem) { setError((problem as Error).message); } finally { setBusy(false); }

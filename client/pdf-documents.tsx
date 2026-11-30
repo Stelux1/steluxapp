@@ -1,4 +1,4 @@
-import { previewPdf } from './pdf-preview.ts';
+import { PdfPreviewClosedError, previewPdf } from './pdf-preview.ts';
 import { useId, useState, type FormEvent } from 'react';
 import { ExternalLink, FileText, Loader2 } from 'lucide-react';
 import type { Row } from '../shared/types.ts';
@@ -82,13 +82,18 @@ function PdfDocumentDialog({ document: key, params, label, title, subtitle, opti
       await previewPdf(() => apiBlob(path, attach ? { method: 'POST' } : {}));
       setDone(attach ? 'The PDF opened in a new tab and was attached to the request.' : 'The PDF opened in a new tab.');
       if (attach) await refresh().catch(() => undefined);
-    } catch (problem) { setError(problem instanceof Error ? problem.message : 'The PDF could not be created. Try again.'); } finally { setBusy(false); }
+    } catch (problem) {
+      if (problem instanceof PdfPreviewClosedError && attach) {
+        setDone('The PDF was attached to the request. Open it below.');
+        await refresh().catch(() => undefined);
+      } else setError(problem instanceof Error ? problem.message : 'The PDF could not be created. Try again.');
+    } finally { setBusy(false); }
   }
   return <Modal title={title || label} subtitle={subtitle} onClose={onClose}>
     <form onSubmit={event => void generate(event)} aria-busy={busy}>
       <div className="modal-body">
         {error && <div className="alert error" role="alert">{error}</div>}
-        {done && <div className="alert success" role="status">{done}{!attach && <> <a className="text-link" href={apiUrl(path)} target="_blank" rel="noreferrer">Open in a new tab<ExternalLink size={13} aria-hidden="true"/></a></>}</div>}
+        {done && <div className="alert success" role="status">{done} <a className="text-link" href={apiUrl(path)} target="_blank" rel="noreferrer">Open in a new tab<ExternalLink size={13} aria-hidden="true"/></a></div>}
         {!options.length && <p className="muted">The document is created from the records as they are now.</p>}
         {intro && options.length > 0 && <p className="muted">{intro}</p>}
         {options.map(option => {
@@ -101,7 +106,7 @@ function PdfDocumentDialog({ document: key, params, label, title, subtitle, opti
           return <fieldset className="field pdf-doc-choices" key={option.name}><legend>{option.label}</legend>{option.choices.map(choice => <label key={choice.value}><input type="checkbox" checked={chosen.includes(choice.value)} disabled={busy} onChange={event => set(option.name, event.target.checked ? [...chosen, choice.value] : chosen.filter(value => value !== choice.value))}/>{choice.label}</label>)}{option.hint && <small>{option.hint}</small>}</fieldset>;
         })}
       </div>
-      <div className="modal-footer"><button type="button" className="btn" onClick={onClose}>{cancel || 'Close'}</button><button type="submit" className="btn primary" disabled={busy}>{busy ? <><Loader2 size={15} className="spin"/>Creating PDF…</> : submit || 'Create PDF'}</button></div>
+      <div className="modal-footer"><button type="button" className="btn" onClick={onClose}>{cancel || 'Close'}</button><button type="submit" className="btn primary" disabled={busy || (attach && Boolean(done))}>{busy ? <><Loader2 size={15} className="spin"/>Creating PDF…</> : submit || 'Create PDF'}</button></div>
     </form>
   </Modal>;
 }

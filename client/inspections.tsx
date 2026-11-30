@@ -1,4 +1,4 @@
-import { openPdfPreview, showPdfPreview } from './pdf-preview.ts';
+import { PdfPreviewClosedError, openPdfPreview, showPdfPreview } from './pdf-preview.ts';
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Download, FileText, Filter, Loader2, Pencil, Printer, RefreshCw, Search, Upload } from 'lucide-react';
@@ -415,7 +415,9 @@ export function MassRequestDialog({ kind, type: initial, weldIds, onClose }: Mas
       const saved = await post<{ records: Row[] }>('/actions/mass-inspection-request', { type, weldIds: plan.open.map(line => line.weldId), processIds: ndt ? picked : [], note }).catch(failure => { tab.close(); throw failure; });
       const number = String(saved.records[0]?.number ?? ''), made = requestCreatedText(number, saved.records.length);
       try { await openRequestPdf(type, number, include, tab); return made; }
-      catch (failure) { return `${made} Its PDF could not be made (${(failure as ApiError).message || 'try again'}); print it from the request archive.`; }
+      catch (failure) {
+        if (failure instanceof PdfPreviewClosedError) return `${made} Its PDF was attached. Open it from the request archive.`;
+        return `${made} Its PDF could not be made (${(failure as ApiError).message || 'try again'}); print it from the request archive.`; }
     });
   }
   return <MassRequestForm kind={kind} type={type} onType={setType} plan={plan} processes={processes} chosen={picked} onChosen={setChosen} note={note} onNote={setNote} include={include} onInclude={setInclude} error={error} busy={busy} onClose={onClose} onSubmit={submit} byColumn={Boolean(initial)}/>;

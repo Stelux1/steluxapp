@@ -18,6 +18,7 @@ import { HOSTED_RELEASE_PROFILE, availabilityFor, projectResource } from '../sha
 import { RESOURCES, RESOURCE_MAP } from '../shared/resources.ts';
 import { SITE_RULES } from '../shared/site-scope.ts';
 import { RESOURCE_SCOPES } from '../shared/permissions.ts';
+import { missingMandatoryFields } from '../shared/weld-entry.ts';
 import { passwordHash } from '../server/auth.ts';
 import type { Row } from '../shared/types.ts';
 
@@ -130,6 +131,19 @@ test('saving a weld with a new catalog name creates the isometric spool once; a 
   assert.ok(!gap.spoolId, 'a GAP number has no spool'); assert.ok(!store.list('spools').some(entry => entry.isoId === 'iso-1' && entry.name === 'SP-009'));
   // Old rows: every spool, weld, service request, move and test system stored before is exactly as it was.
   unchanged(before, raw(store));
+});
+
+test('assigning a spool in the LISL can save a legacy weld with an unrelated missing mandatory value', t => {
+  const store = new Store(':memory:'); seed(store); t.after(() => store.close());
+  const weld = store.get('welds', 'weld-29');
+  const iso = store.get('isometrics', weld.isoId);
+  const site = store.get('sites', store.get('projects', iso.projectId).siteId);
+  assert.ok(missingMandatoryFields(site, weld).chargeNo2);
+  const update = { weldId: weld.id, isoId: iso.id, expectedVersion: weld._version, spoolName: 'SP-012', note: 'Assign a spool to this weld.' };
+  const { record } = runAction(store, 'save-weld', update, SYSTEM);
+  assert.equal(store.get('spools', record!.spoolId).name, 'SP-012');
+  assert.equal(record!.chargeNo2, weld.chargeNo2);
+  assert.throws(() => runAction(store, 'save-weld', update, SYSTEM), /changed since/);
 });
 
 test('old rows work unchanged: an older weld keeps its isometric spool, is edited without touching it, and its name is offered on its isometric', t => {

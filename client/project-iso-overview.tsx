@@ -13,9 +13,10 @@ import { FillIrnDialog } from './iso-irn.tsx';
 import { FlagMark, IsoKpiCards } from './iso-list.tsx';
 import { PunchDialog } from './punch.tsx';
 import { PdfDialog, pdfEntries, type PdfMenuItem } from './pdf-reports.tsx';
-import { ISO_OVERVIEW_DEFAULT_SORT, ISO_OVERVIEW_FILTERS, ISO_OVERVIEW_MENUS, ISO_OVERVIEW_PAGE, ISO_OVERVIEW_TITLE, ISO_ROW_ACTIONS, NO_OVERVIEW_FILTERS, cellText, filterOptions, matchesOverviewFilters, overviewColumns, overviewFilterCount, overviewValue, qaBadges, sortOverview, startedFlags, statusText, type IsoOverviewFilters } from '../shared/iso-overview.ts';
+import { ISO_OVERVIEW_DEFAULT_SORT, ISO_OVERVIEW_FILTERS, ISO_OVERVIEW_MENUS, ISO_OVERVIEW_PAGE, ISO_OVERVIEW_TEXT_FILTERS, ISO_OVERVIEW_TITLE, ISO_ROW_ACTIONS, NO_OVERVIEW_FILTERS, PWHT_NO_WITH_VALUE, cellText, filterOptions, isoOverviewTextFilterValue, matchesOverviewFilters, overviewColumns, overviewFilterCount, overviewValue, qaBadges, sortOverview, startedFlags, statusText, type IsoOverviewFilters } from '../shared/iso-overview.ts';
 import { pagePilots } from '../shared/pilots.ts';
-import { ISO_FILTER_CHOICES, NO_ISO_FILTERS, isoFlags, isoKpis, isoListContext, matchesIsoFilters, type IsoListFilters } from '../shared/iso-list.ts';
+import { ISO_FILTER_CHOICES, NO_ISO_FILTERS, isoFilterCount, isoFlags, isoKpis, isoListContext, matchesIsoFilters, type IsoListFilters } from '../shared/iso-list.ts';
+import { projectInPilot } from '../shared/project-scope.ts';
 import { priorityLabel } from '../shared/priority.ts';
 import { EMPTY_TABLE_TEXT, NO_MATCH_TEXT, entriesText } from '../shared/ui-texts.ts';
 import { rowDeleteLabel } from '../shared/weld-catalogs.ts';
@@ -36,7 +37,7 @@ function closeMenu(event: React.MouseEvent) { event.currentTarget.closest('detai
  * the open main project), with a Sub-project column, the Filters panel and a mass edit of all the input fields.
  */
 export function ProjectIsoOverview({ project }: { project?: Row }) {
-  const { rows, isoSummaries, canRecord, canRun, canReadReport, hasFeature, siteId, label } = useWorkspace();
+  const { rows, isoSummaries, canRecord, canRun, canReadReport, hasFeature, siteId, label, isoCores } = useWorkspace();
   const pilot = usePilot(), navigate = useNavigate(), weld = pilot?.pilot.key === 'weld';
   const [query, setQuery] = useState(''), [sort, setSort] = useState<{ field: string; direction: 1 | -1 }>(ISO_OVERVIEW_DEFAULT_SORT);
   const [size, setSize] = useState(ISO_OVERVIEW_PAGE.initial), [page, setPage] = useState(0), [selected, setSelected] = useState<string[]>([]);
@@ -51,10 +52,10 @@ export function ProjectIsoOverview({ project }: { project?: Row }) {
   const [filtersOpen, setFiltersOpen] = useState(() => Boolean(filters.projectId));
   const planning = hasFeature('project-planning');
   const [flagFilters, setFlagFilters] = useState<IsoListFilters>(NO_ISO_FILTERS);
-  const flagChoices = ISO_FILTER_CHOICES.filter(choice => choice.key !== 'est' || planning);
+  const flagChoices = ISO_FILTER_CHOICES.filter(choice => choice.key !== 'pwht' && (choice.key !== 'est' || planning));
   const columns = useMemo(() => overviewColumns(all), [all]);
-  const filterDefs = useMemo(() => pilot ? ISO_OVERVIEW_FILTERS.filter(def => def.key !== 'pwht') : ISO_OVERVIEW_FILTERS, [pilot]);
   const projectNames = useMemo(() => new Map((rows.projects || []).map(item => [item.id, [item.internnumber, item.description].map(part => String(part ?? '').trim()).filter(Boolean).join(' - ') || 'Unnamed project'])), [rows.projects]);
+  const projectFilterLabels = useMemo(() => new Map((rows.projects || []).map(project => [project.id, String(project.internnumber || project.id)])), [rows.projects]);
   const mine = useMemo(() => (rows.isometrics || []).filter(iso => !project || iso.projectId === project.id), [rows.isometrics, project]);
   const shownRows = useMemo(() => mine.filter(iso => Boolean(iso._archived) === deleted), [mine, deleted]);
   const flags = useMemo(() => {
@@ -68,13 +69,13 @@ export function ProjectIsoOverview({ project }: { project?: Row }) {
     const get = (iso: Row, key: string) => key === 'projectId' ? projectNames.get(String(iso.projectId)) ?? '' : overviewValue(iso, key, isoSummaries?.[iso.id]);
     const narrowed = shownRows.filter(iso => {
       const isoFlags = flags.get(iso.id);
-      return matchesOverviewFilters(iso, filters, filterDefs) && (!isoFlags || matchesIsoFilters(isoFlags, column => String(get(iso, column) ?? ''), flagFilters));
+      return matchesOverviewFilters(iso, filters) && (!isoFlags || matchesIsoFilters(isoFlags, column => isoOverviewTextFilterValue(iso, column, id => projectFilterLabels.get(id) ?? ''), flagFilters));
     });
     const found = needle ? narrowed.filter(iso => columns.some(column => column.sortable && column.kind !== 'mark' && String(get(iso, column.key)).toLowerCase().includes(needle))) : narrowed;
     return sortOverview(found, get, sort.field, sort.direction);
-  }, [shownRows, query, filters, sort, isoSummaries, projectNames, columns, flags, flagFilters, filterDefs]);
+  }, [shownRows, query, filters, sort, isoSummaries, projectNames, columns, flags, flagFilters, projectFilterLabels]);
   const kpis = all && pilot ? isoKpis(filtered.map(iso => flags.get(iso.id)!)) : null;
-  const filterCount = all ? overviewFilterCount(filters, filterDefs) + flagChoices.filter(choice => flagFilters[choice.key]).length : 0;
+  const filterCount = all ? overviewFilterCount(filters) + isoFilterCount(flagFilters) : 0;
   const clearFilters = () => { setFilters(NO_OVERVIEW_FILTERS); setFlagFilters(NO_ISO_FILTERS); reset(); };
   const filterLabel = (key: string) => (id: string) => key === 'projectId' ? projectNames.get(id) ?? id : key === 'testSystemId' ? label('test_systems', id) : key === 'fieldPackageId' ? label('field_packages', id) : key === 'priority' ? priorityLabel(id) : id;
   const filterChoices = useMemo(() => Object.fromEntries(ISO_OVERVIEW_FILTERS.filter(def => def.kind === 'select').map(def => [def.key, filterOptions(shownRows, def, filterLabel(def.key))])), [shownRows, projectNames]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -83,7 +84,7 @@ export function ProjectIsoOverview({ project }: { project?: Row }) {
   const visible = filtered.slice(current * size, (current + 1) * size);
   const checked = shownRows.filter(iso => selected.includes(iso.id) && !iso._archived);
   const none = checked.length === 0, writable = canRecord('isometrics', 'edit'), removable = canRecord('isometrics', 'delete');
-  const allowedPilots = pilot?.allowed.map(item => item.key) ?? [];
+  const projectsById = useMemo(() => new Map((rows.projects || []).map(project => [project.id, project])), [rows.projects]);
   const toggleSort = (field: string) => setSort(old => ({ field, direction: old.field === field ? (old.direction === 1 ? -1 : 1) : 1 }));
   const reset = () => { setSelected([]); setPage(0); };
   const open = (iso: Row) => navigate(`/workspace/isometrics/${iso.id}`);
@@ -100,9 +101,15 @@ export function ProjectIsoOverview({ project }: { project?: Row }) {
     if (kind === 'qa') return <span className="iso-qa">{qaBadges(summary?.qa).map(badge => <Link key={badge.key} className={`iso-qa-badge iso-qa-badge--${badge.state}`} to={`/workspace/isometrics/${iso.id}`} title={badge.title} aria-label={badge.title}>{badge.label}</Link>)}</span>;
     if (kind === 'status') return <span className="tabular">{statusText(summary?.progress.total)}</span>;
     if (kind === 'started') return <span className="iso-started-links">{startedFlags(summary?.flags, planning).map(flag => {
-      const target = flag.key === 'm' ? 'mto' : flag.key === 'w' ? 'weld' : null, reachable = target !== null && allowedPilots.includes(target);
+      const target = flag.key === 'm' ? 'mto' : flag.key === 'w' ? 'weld' : null;
+      const project = projectsById.get(String(iso.projectId));
       const label = `${flag.letter}: ${flag.title}`, className = `iso-started-link ${flag.on ? 'on' : 'off'}`;
-      return reachable ? <button key={flag.key} className={className} title={flag.title} aria-label={label} onClick={() => pilot?.openPilot(target!, `/workspace/isometrics/${iso.id}`)}>{flag.letter}</button> : <span key={flag.key} className={className} title={flag.title} role="img" aria-label={label}>{flag.letter}</span>;
+      const path = `/workspace/isometrics/${iso.id}`;
+      if (target && target === pilot?.pilot.key) return <Link key={flag.key} className={className} title={flag.title} aria-label={label} to={path}>{flag.letter}</Link>;
+      if (target && pilot && project && isoCores?.includes(target) && projectInPilot(project, target)) {
+        return <button key={flag.key} className={className} title={flag.title} aria-label={label} onClick={() => pilot.openPilot(target, path)}>{flag.letter}</button>;
+      }
+      return <span key={flag.key} className={className} title={flag.title} role="img" aria-label={label}>{flag.letter}</span>;
     })}</span>;
     if (key === 'priority') return <span className="tabular">{String(value(iso, 'priority'))}</span>;
     if (key === 'projectId') return cellText(value(iso, 'projectId'));
@@ -147,15 +154,28 @@ export function ProjectIsoOverview({ project }: { project?: Row }) {
     <div className="table-card">
       <div className="table-toolbar"><SearchInput value={query} onChange={value => { setQuery(value); reset(); }} placeholder="Search"/>{checked.length > 0 && <span className="muted" role="status">{checked.length} checked</span>}{all && <div className="toolbar-right"><button className={`btn small ${filtersOpen || filterCount ? 'active-filter' : ''}`} aria-expanded={filtersOpen} aria-controls="iso-overview-filters" onClick={() => setFiltersOpen(open => !open)}><SlidersHorizontal size={15}/>Filters{filterCount > 0 && <span className="count-pill">{filterCount}</span>}</button></div>}</div>
       {all && filtersOpen && <div id="iso-overview-filters" className="filters-panel iso-overview-filters" role="group" aria-label="Filters">
-        {filterDefs.map(def => <div className="field" key={def.key}><label htmlFor={`iso-filter-${def.key}`}>{def.label}</label>
+        {ISO_OVERVIEW_FILTERS.map(def => <div className="field" key={def.key}><label htmlFor={`iso-filter-${def.key}`}>{def.label}</label>
           {def.kind === 'text' ? <input id={`iso-filter-${def.key}`} value={filters[def.key] ?? ''} onChange={event => setFilter(def.key, event.target.value)} placeholder="Contains…" autoComplete="off"/>
-            : <select id={`iso-filter-${def.key}`} value={filters[def.key] ?? ''} onChange={event => setFilter(def.key, event.target.value)}><option value="">All</option>{def.kind === 'flag' ? <><option value="yes">Yes</option><option value="no">No</option></> : (filterChoices[def.key] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>)}
+            : <select id={`iso-filter-${def.key}`} value={filters[def.key] ?? ''} onChange={event => setFilter(def.key, event.target.value)}><option value="">All</option>{def.kind === 'flag' ? <><option value="yes">Yes</option><option value="no">No</option>{kpis && def.key === 'pwht' && <option value={PWHT_NO_WITH_VALUE}>No (recorded value)</option>}</> : (filterChoices[def.key] || []).map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>}</div>)}
         {kpis && flagChoices.map(choice => <div className="field" key={choice.key}>
           <label htmlFor={`iso-status-${choice.key}`}>{choice.label}</label>
           <select id={`iso-status-${choice.key}`} value={flagFilters[choice.key]} onChange={event => { const value = event.target.value; setFlagFilters(old => ({ ...old, [choice.key]: value })); reset(); }}>
             <option value="">All</option><option value="yes">Yes</option><option value="no">No</option>
           </select>
         </div>)}
+        {kpis && <details className="iso-overview-text-filters" open={Object.values(flagFilters.text).some(value => value?.trim()) || undefined}>
+          <summary>Text filters</summary>
+          <div className="iso-overview-text-fields">
+            {ISO_OVERVIEW_TEXT_FILTERS.map(({ key, label }) => <div className="field" key={key}>
+              <label htmlFor={`iso-contains-${key}`}>{label} contains</label>
+              <input id={`iso-contains-${key}`} value={flagFilters.text[key] ?? ''} autoComplete="off" onChange={event => {
+                const value = event.target.value;
+                setFlagFilters(old => ({ ...old, text: { ...old.text, [key]: value } }));
+                reset();
+              }}/>
+            </div>)}
+          </div>
+        </details>}
         <button type="button" className="text-link" disabled={!filterCount} onClick={clearFilters}>Clear filters</button>
       </div>}
       <TableScroll><table className="data-table iso-overview-table"><thead><tr>

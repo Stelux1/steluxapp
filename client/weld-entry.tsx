@@ -76,9 +76,9 @@ function TextField({ label, value, onChange, error, type = 'text', required, rea
   const id = `weld-${useId().replaceAll(':', '')}`;
   return <Labelled label={required ? `${label} *` : label} error={error} hint={hint} htmlFor={id}><input id={id} type={type} value={str(value)} required={required} readOnly={readOnly} min={min} max={max} step={type === 'number' ? 'any' : undefined} aria-invalid={Boolean(error) || invalid} aria-describedby={error ? `${id}-error` : undefined} autoComplete="off" onChange={event => onChange?.(event.target.value)}/></Labelled>;
 }
-function SelectField({ label, value, onChange, error, options, placeholder = 'Select', disabled, hint, className, extra, invalid, groups, placeholderDisabled, initialFocus }: { initialFocus?: boolean; label: string; value: unknown; onChange: (value: string) => void; error?: string; options: { value: string; label: string; disabled?: boolean }[]; placeholder?: string; disabled?: boolean; hint?: string; className?: string; extra?: string; invalid?: boolean; groups?: { label: string; options: { value: string; label: string; disabled?: boolean }[] }[]; placeholderDisabled?: boolean }) {
+function SelectField({ label, value, onChange, error, options, placeholder = 'Select', disabled, hint, className, extra, invalid, groups, placeholderDisabled }: { label: string; value: unknown; onChange: (value: string) => void; error?: string; options: { value: string; label: string; disabled?: boolean }[]; placeholder?: string; disabled?: boolean; hint?: string; className?: string; extra?: string; invalid?: boolean; groups?: { label: string; options: { value: string; label: string; disabled?: boolean }[] }[]; placeholderDisabled?: boolean }) {
   const id = `weld-${useId().replaceAll(':', '')}`;
-  return <Labelled label={label} error={error} hint={hint} htmlFor={id} className={className} extra={extra}><div className="select-wrap"><select id={id} data-initial-focus={initialFocus || undefined} value={str(value)} disabled={disabled} aria-invalid={Boolean(error) || invalid} aria-describedby={error ? `${id}-error` : undefined} onChange={event => onChange(event.target.value)}><option value="" disabled={placeholderDisabled}>{placeholder}</option>{groups ? groups.map(group => <optgroup key={group.label} label={group.label}>{group.options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}</optgroup>) : options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}</select><ChevronDown size={14}/></div></Labelled>;
+  return <Labelled label={label} error={error} hint={hint} htmlFor={id} className={className} extra={extra}><div className="select-wrap"><select id={id} value={str(value)} disabled={disabled} aria-invalid={Boolean(error) || invalid} aria-describedby={error ? `${id}-error` : undefined} onChange={event => onChange(event.target.value)}><option value="" disabled={placeholderDisabled}>{placeholder}</option>{groups ? groups.map(group => <optgroup key={group.label} label={group.label}>{group.options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}</optgroup>) : options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}</select><ChevronDown size={14}/></div></Labelled>;
 }
 function CheckField({ label, checked, onChange, disabled, hint, error }: { label: string; checked: boolean; onChange?: (checked: boolean) => void; disabled?: boolean; hint?: string; error?: string }) {
   const id = `weld-${useId().replaceAll(':', '')}`;
@@ -248,7 +248,7 @@ export function EditWeldDialog({ iso, weld, onClose }: { iso: Row; weld: Row; on
  * the footer (client change list 22.11.2026, image 17: no trash icon in the rows): shown under the same conditions the row
  * icon had (not locked by a completed phase, not locked by an NDT request for this account); it asks "Are you sure?" first.
  */
-export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted, focusSpool }: { focusSpool?: boolean; iso: Row; weld?: Row; data: WeldData; onClose: () => void; lockedReason?: string; onDeleted?: () => void }) {
+export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }: { iso: Row; weld?: Row; data: WeldData; onClose: () => void; lockedReason?: string; onDeleted?: () => void }) {
   const { rows, refresh, notify, user, canRun } = useWorkspace();
   const [deleting, setDeleting] = useState(false);
   const mode = weld ? 'edit' : 'add';
@@ -384,7 +384,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted, 
     date: <TextField label="Weld Date" type="date" value={values.date} error={e.date && !missing.date ? e.date : undefined} invalid={red('date')} onChange={set1('date')}/>,
     diameterId: <SelectField label="Dia." value={explicit ? '__length' : diameterOptionValue(diameters, values.diameterId)} error={diameterError} invalid={red('diameterId')} placeholder="----------" options={[{ value: '__length', label: '-- Length in mm --' }, ...diameters]} onChange={chooseDia}/>,
     dialen: explicit && <TextField label="Length in mm" type="number" min={0} value={values.dialen} error={e.dialen && !missing.dialen ? e.dialen : undefined} invalid={red('dialen')} onChange={value => set({ dialen: value === '' ? '' : Number(value) })}/>,
-    spoolId: spoolNames ? <SelectField label="Spool" initialFocus={focusSpool} value={spoolName} error={e.spoolId} placeholder="----------" options={spoolNames.map(name => ({ value: name, label: name }))} onChange={setSpoolName}/> : <SelectField label="Spool" initialFocus={focusSpool} value={values.spoolId} error={e.spoolId} placeholder="----------" options={options('spools', nameOf, row => row.isoId === iso.id)} onChange={set1('spoolId')}/>,
+    spoolId: spoolNames ? <SelectField label="Spool" value={spoolName} error={e.spoolId} placeholder="----------" options={spoolNames.map(name => ({ value: name, label: name }))} onChange={setSpoolName}/> : <SelectField label="Spool" value={values.spoolId} error={e.spoolId} placeholder="----------" options={options('spools', nameOf, row => row.isoId === iso.id)} onChange={set1('spoolId')}/>,
     ndtpercent: explicit && Boolean(values.ndoReq) && <TextField label="NDT percent" type="number" min={0} max={100} value={values.ndtpercent} error={e.ndtpercent} hint="0 to 100." onChange={value => set({ ndtpercent: value === '' ? '' : Number(value) })}/>,
     ...Object.fromEntries(FLAGS.map(name => [name, <CheckField key={name} label={flagLabel(name)} checked={Boolean(values[name])} onChange={set1(name)}/>])),
     tracer: weld ? <CheckField label="Tracer" checked={Boolean(weld.tracer)} disabled hint={EDIT_TRACER_HINT}/> : <CheckField label="Tracer" checked={Boolean(values.tracer)} error={e.tracer} onChange={set1('tracer')}/>,
@@ -589,6 +589,56 @@ export const LISL_COLUMNS: { key: string; label: string; title?: string }[] = [
   { key: 'wps', label: 'WPS' }, { key: 'd', label: 'D', title: 'Diameter' }, { key: 'spool', label: 'Spool' }, { key: 'options', label: 'Options' },
 ];
 
+function WeldSpoolDialog({ iso, weld, data, onClose }: { iso: Row; weld: Row; data: WeldData; onClose: () => void }) {
+  const { rows, refresh, notify, user } = useWorkspace();
+  const reasonId = useId();
+  const initialId = str(weld.spoolId), initialName = str(data.spools.get(initialId)?.name);
+  const names = useSpoolOptions(iso, data, initialName);
+  const previous = names ? initialName : initialId;
+  const [spool, setSpool] = useState(previous), [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const ndt = ndtLock(data.requests, weld.id, isAdministrator(user));
+  const requiresReason = ndt.locked || ndtOrPwhtInProgress(data.requests, weld.id);
+  const choices = names ? names.map(name => ({ value: name, label: name })) :
+    activeRows(rows, 'spools').filter(row => row.isoId === iso.id).map(row => ({ value: row.id, label: str(row.name) }));
+  const ready = spool !== previous && (!requiresReason || Boolean(editReason(reason)));
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await post('/actions/save-weld', { weldId: weld.id, expectedVersion: weld._version, isoId: iso.id,
+        [names ? SPOOL_NAME_INPUT : 'spoolId']: spool, ...(requiresReason ? { note: editReason(reason) } : {}) });
+      await refresh();
+      notify(`Spool updated for weld ${str(weld.weldNo)}.`);
+      onClose();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <Modal title="Edit spool" subtitle={`${str(iso.isoNo)} · ${str(weld.weldNo)}`} onClose={onClose}>
+    <form onSubmit={event => void submit(event)} aria-busy={busy}>
+      <div className="modal-body">
+        <Failure message={error}/>
+        <SelectField label="Spool" value={spool} options={choices} onChange={setSpool} placeholder="No spool" disabled={busy}/>
+        {requiresReason && <div className="field">
+          <label htmlFor={reasonId}>{ndt.locked ? NDT_LOCK_COMMENT_LABEL : EDIT_REASON_LABEL}</label>
+          <textarea id={reasonId} value={reason} onChange={event => setReason(event.target.value)} rows={3} required maxLength={EDIT_REASON_MAX} disabled={busy}/>
+        </div>}
+      </div>
+      <div className="modal-footer">
+        <button type="button" className="btn" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="submit" className="btn primary" disabled={!ready || busy}>{busy ? 'Saving…' : 'Save spool'}</button>
+      </div>
+    </form>
+  </Modal>;
+}
+
 /** What the isometric page hands the LISL: its own Options entries and where the actions and the panel go. */
 export interface WeldsPanelProps {
   iso: Row;
@@ -600,7 +650,7 @@ export interface WeldsPanelProps {
 
 function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   const { canRecord, canRun, refresh, notify, user } = useWorkspace(); const data = useWeldData(iso);
-  const [focusSpool, setFocusSpool] = useState(false);
+  const [spoolWeld, setSpoolWeld] = useState<Row | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [showDeleted, setShowDeleted] = useState(false);
   const [dialog, setDialog] = useState<'add' | 'range' | 'mass' | 'delete' | 'punch' | null>(null), [editing, setEditing] = useState<Row | null>(null), [stamping, setStamping] = useState<Row | null>(null), [removing, setRemoving] = useState<Row[]>([]), [restoring, setRestoring] = useState<Row | null>(null);
   // NDT / visual inspection / PWHT entries of the inspections flow (already filtered by permission and the 'inspections' feature).
@@ -679,10 +729,10 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
           <td>{wps ? <span className="weld-clamp" title={wps}>{wps}</span> : <span className="muted">{LISL_EMPTY}</span>}</td>
           <td className="tabular weld-wrap">{weldDiameterText(weld, data.diameters.get(str(weld.diameterId))) || <span className="muted">{LISL_EMPTY}</span>}</td>
           <td className="weld-wrap">{!showDeleted && !readOnly && !specialWeldHidden(nonWeldCode(weld.weldNo), 'edit').has('spoolId')
-            ? <button type="button" className="record-link weld-spool-link" aria-label={`Edit spool for weld ${str(weld.weldNo)}`} onClick={() => { setFocusSpool(true); setEditing(weld); }}>{str(data.spools.get(str(weld.spoolId))?.name) || 'Assign'}</button>
+            ? <button type="button" className="record-link weld-spool-link" aria-label={`Edit spool for weld ${str(weld.weldNo)}`} onClick={() => setSpoolWeld(weld)}>{str(data.spools.get(str(weld.spoolId))?.name) || 'Assign'}</button>
             : str(data.spools.get(str(weld.spoolId))?.name) || <span className="muted">{LISL_EMPTY}</span>}</td>
           <td className="weld-options">{showDeleted ? (canDelete && <button type="button" className="icon-btn" aria-label={`${WELD_BRING_BACK_WORDING.icon} ${str(weld.weldNo)}`} title={WELD_BRING_BACK_WORDING.icon} onClick={() => setRestoring(weld)}><RotateCcw size={16}/></button>) : <>
-            {canOpen && <button type="button" className="icon-btn" aria-label={editLabel} title={readOnly ? editLabel : 'Edit weld'} onClick={() => { setFocusSpool(false); setEditing(weld); }}><Pencil size={16}/></button>}
+            {canOpen && <button type="button" className="icon-btn" aria-label={editLabel} title={readOnly ? editLabel : 'Edit weld'} onClick={() => setEditing(weld)}><Pencil size={16}/></button>}
             {canEdit && <button type="button" className={`icon-btn ${weld.stampedBy ? 'weld-stamp-set' : ''}`} aria-label={`Stamp weld ${str(weld.weldNo)}${stamper ? `, stamped by ${str(stamper.name)}` : ''}`} title={stamper ? stampOptionLabel(stamper) : 'Stamp'} onClick={() => setStamping(weld)}><Stamp size={16}/></button>}</>}</td>
           <td className="select-cell"><input type="checkbox" aria-label={`Check weld ${str(weld.weldNo)}`} disabled={lock.locked || showDeleted} title={lock.locked ? `Cannot be checked: ${lock.reason}` : undefined} checked={!lock.locked && !showDeleted && selected.includes(weld.id)} onChange={event => setSelected(current => event.target.checked ? [...current, weld.id] : current.filter(id => id !== weld.id))}/></td>
         </tr>;
@@ -692,7 +742,8 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
       : <EmptyState title="No welds on this isometric" description="Add the first weld, or add a range of weld numbers at once with Options → Add welds." action={canAdd ? <button type="button" className="btn primary" onClick={() => setDialog('add')}><Plus size={16}/>Add weld</button> : undefined}/>}
     {dialog === 'add' && <WeldDialog iso={iso} data={data} onClose={() => setDialog(null)}/>}
     {dialog === 'range' && <RangeDialog iso={iso} data={data} onClose={() => setDialog(null)}/>}
-    {editing && <WeldDialog iso={iso} weld={editing} data={data} focusSpool={focusSpool} lockedReason={editingLock?.locked ? editingLock.reason : undefined} onDeleted={canDelete ? () => setSelected(current => current.filter(id => id !== editing.id)) : undefined} onClose={() => setEditing(null)}/>}
+    {editing && <WeldDialog iso={iso} weld={editing} data={data} lockedReason={editingLock?.locked ? editingLock.reason : undefined} onDeleted={canDelete ? () => setSelected(current => current.filter(id => id !== editing.id)) : undefined} onClose={() => setEditing(null)}/>}
+    {spoolWeld && <WeldSpoolDialog iso={iso} weld={spoolWeld} data={data} onClose={() => setSpoolWeld(null)}/>}
     {stamping && <StampDialog weld={stamping} data={data} onClose={() => setStamping(null)}/>}
     {dialog === 'mass' && <MassEditDialog iso={iso} data={data} selected={checked} onClose={() => setDialog(null)} onDone={() => setSelected([])}/>}
     {dialog === 'delete' && <DeleteDialog welds={removing} onClose={() => setDialog(null)} onDone={() => setSelected([])}/>}

@@ -35,9 +35,9 @@ const p = (label: string, path: string, need: Pick<PilotItem, 'resources' | 'rep
  */
 const PASSWORD: PilotItem = { label: 'Change password', action: 'password' };
 const DASHBOARD = p('Dashboard', '/dashboard');
-/** Iso overview: every isometric of every sub-project of the current main project, with filters and mass edit (needs projects and isometrics). */
+/** Iso overview: every isometric of every sub-project of the current main project, with filters and mass edit. */
 export const ISO_OVERVIEW_PATH = '/workspace/iso-overview';
-const ISO_OVERVIEW = p('ISO Overview', ISO_OVERVIEW_PATH, { resources: ['projects', 'isometrics'] });
+const ISO_OVERVIEW = p('ISO Overview', ISO_OVERVIEW_PATH, { resources: ['sites', 'projects', 'isometrics'] });
 /** Weld Pilot page areas (weld__system__profiles.txt): Dahsboard - WeldPilot 35, Iso Overview 92. */
 const WELD_DASHBOARD: PilotItem = { ...DASHBOARD, area: '35' };
 const WELD_ISO_OVERVIEW: PilotItem = { ...ISO_OVERVIEW, area: '92' };

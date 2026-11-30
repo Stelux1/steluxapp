@@ -16,3 +16,7 @@ button.iso-started-link{cursor:pointer}
 .iso-overview-filters{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px 14px;align-items:end}
 .iso-overview-filters .field{margin:0}
 .iso-overview-filters .text-link{justify-self:start;align-self:center}
+
+.iso-overview-text-filters { grid-column: 1 / -1; }
+.iso-overview-text-filters > summary { cursor: pointer; width: fit-content; }
+.iso-overview-text-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; margin-top: 8px; }

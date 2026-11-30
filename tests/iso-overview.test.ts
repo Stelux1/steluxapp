@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ISO_OVERVIEW_COLUMNS, ISO_OVERVIEW_DEFAULT_SORT, ISO_OVERVIEW_MENUS, ISO_OVERVIEW_PAGE, ISO_OVERVIEW_TITLE, ISO_ROW_ACTIONS, cellText, overviewValue, priorityNumber, qaBadges, qaCounts, sortOverview, startedFlags, startedRank, statusText } from '../shared/iso-overview.ts';
+import { ISO_OVERVIEW_COLUMNS, ISO_OVERVIEW_DEFAULT_SORT, ISO_OVERVIEW_MENUS, ISO_OVERVIEW_PAGE, ISO_OVERVIEW_TEXT_FILTERS, ISO_OVERVIEW_TITLE, PWHT_NO_WITH_VALUE, ISO_ROW_ACTIONS, cellText, isoOverviewTextFilterValue, matchesOverviewFilters, overviewValue, priorityNumber, qaBadges, qaCounts, sortOverview, startedFlags, startedRank, statusText } from '../shared/iso-overview.ts';
+import { NO_ISO_FILTERS, isoFlags, isoKpis, isoListContext, matchesIsoFilters } from '../shared/iso-list.ts';
 import { isoSummaries } from '../shared/iso-summary.ts';
 import type { Row } from '../shared/types.ts';
 
@@ -15,6 +16,25 @@ test('the project Iso overview has the captured title, columns, menus and row op
   assert.deepEqual(ISO_OVERVIEW_MENUS.Options, ['Delete all isometrics', 'Delete selected isometrics', 'Edit isometrics (Mass edit)', 'Set ITP', 'Set phase (Mass)', 'Generate Iso book', 'Generate grouped Iso book', "Show deleted ISO's", 'Copy selected isometrics']);
   assert.deepEqual(ISO_OVERVIEW_MENUS.Add, ['Add isometric', 'Import calculations from Isometric', "Undo last calculation's import"]);
   assert.deepEqual([...ISO_ROW_ACTIONS], ['Open', 'Print', 'Iso overview', 'Punch list', 'Edit isometric', 'Delete']);
+});
+
+test('the overview supports the old contains filters and computes KPI values from the matching isometrics', () => {
+  assert.deepEqual(ISO_OVERVIEW_TEXT_FILTERS.map(filter => filter.key), ['projectId', 'irn', 'itpNo', 'itpNo2', 'pipingClass', 'priority']);
+  const isos = [
+    row('match', { projectId: 'p', itpNo2: 'Secondary-A', priority: 'High', pwht: false, prefab_doc: true, field_doc: true }),
+    row('other-itp', { projectId: 'p', itpNo2: 'Plan-B', priority: 'High', pwht: true }),
+    row('other-priority', { projectId: 'p', itpNo2: 'Secondary-C', priority: 'Low' }),
+  ];
+  const context = isoListContext({ planning: false });
+  const label = (id: string) => id === 'p' ? 'STX-2401' : '';
+  const filters = { ...NO_ISO_FILTERS, text: { projectId: 'stx', itpNo2: 'SEC', priority: 'prio 2' } };
+  const matched = isos.filter(iso => matchesIsoFilters(isoFlags(iso, context), key => isoOverviewTextFilterValue(iso, key, label), filters));
+  const kpis = isoKpis(matched.map(iso => isoFlags(iso, context)));
+  assert.deepEqual(matched.map(iso => iso.id), ['match']);
+  assert.equal(kpis[0].count, 1);
+  assert.equal(kpis[5].count, 1);
+  assert.deepEqual(isos.filter(iso => matchesOverviewFilters(iso, { pwht: 'no' })).map(iso => iso.id), ['match', 'other-priority']);
+  assert.deepEqual(isos.filter(iso => matchesOverviewFilters(iso, { pwht: PWHT_NO_WITH_VALUE })).map(iso => iso.id), ['match']);
 });
 
 const weld = (id: string, data: Record<string, unknown> = {}) => row(id, { isoId: 'iso', ...data });
