@@ -1,0 +1,132 @@
+@media screen {
+  .sidebar-appearance {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin: 4px 0 8px;
+    border: 1px solid #ffffff24;
+    border-radius: 7px;
+    background: #ffffff08;
+  }
+  .sidebar-appearance button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    gap: 7px;
+    min-height: 32px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #afc6e8;
+    font-size: 12px;
+  }
+  .sidebar-appearance button:hover { background: #ffffff0d; }
+  .sidebar-appearance button[aria-pressed=true] { background: #173a6b; color: #fff; }
+
+  .sidebar-collapsed .sidebar-appearance { flex-direction: column; }
+  .sidebar-collapsed .sidebar-appearance button > span { display: none; }
+
+  .sidebar[data-appearance=light] {
+    --nav-muted: #516279;
+    --muted: #516279;
+    --border-strong: #cdd7e2;
+    isolation: isolate;
+    color: #24364b;
+    background: linear-gradient(155deg, #edf2f6, #e7edf2 65%, #edf2f5);
+    border-right-color: #d5dee8;
+  }
+  .app-shell:not(.sidebar-collapsed):not(.has-core) .sidebar[data-appearance=light]::before {
+    content: '';
+    position: absolute;
+    inset: auto 0 95px;
+    height: 190px;
+    z-index: -1;
+    pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 264 190' fill='none'%3E%3Cpath d='M-35 183C96 183 143 70 294 37' stroke='%23e8bbc7' stroke-opacity='.55' stroke-width='37'/%3E%3Cpath d='M-30 207C106 188 160 119 290 103' stroke='%23c8d3df' stroke-opacity='.65' stroke-width='27'/%3E%3C/svg%3E") right bottom / 100% 100% no-repeat;
+  }
+  .sidebar[data-appearance=light] .wordmark { color: #172b43; }
+  .sidebar[data-appearance=light] .workspace-switch { background: #ffffff55; border-color: #d4dee8; }
+  .sidebar[data-appearance=light] .workspace-switch strong,
+  .sidebar[data-appearance=light] .sidebar-user strong { color: #172b43; }
+  .sidebar[data-appearance=light] .project-switch-link { color: #b72f4d; }
+  .sidebar[data-appearance=light] .nav-label { letter-spacing: 1.6px; font-weight: 600; }
+  .sidebar[data-appearance=light] .nav-item,
+  .sidebar[data-appearance=light] .sub-nav-item { color: #293d54; }
+  .sidebar[data-appearance=light] .nav-item > svg,
+  .sidebar[data-appearance=light] .nav-group summary { color: #516279; }
+  .sidebar[data-appearance=light] .nav-item:hover,
+  .sidebar[data-appearance=light] .sub-nav-item:hover,
+  .sidebar[data-appearance=light] .nav-group summary:hover { color: #172b43; background: #dce5ee; }
+  .sidebar[data-appearance=light] .nav-item.active,
+  .sidebar[data-appearance=light] .nav-item.module-active,
+  .sidebar[data-appearance=light] .sub-nav-item.active {
+    color: #172b43;
+    background: #f1dfe5;
+    box-shadow: inset 3px 0 #bb3453;
+    font-weight: 600;
+  }
+  .sidebar[data-appearance=light] .sub-nav-item { border-left-color: transparent; border-radius: 4px; }
+  .sidebar[data-appearance=light] .nav-counter { color: #a42945; background: #f1dfe5; }
+  .sidebar[data-appearance=light] .sidebar-bottom { background: #edf2f5d9; border-top-color: #ccd7e2; }
+  .sidebar[data-appearance=light] .live-dot { background: #bb3453; }
+  .sidebar[data-appearance=light] .sidebar-user { border-top-color: #ccd7e2; }
+  .sidebar[data-appearance=light] .sidebar-user .user-avatar { color: #30465f; background: #d5dfe9; border-color: #cad5e0; }
+  .sidebar[data-appearance=light] .icon-btn { color: #516279; }
+  .sidebar[data-appearance=light] .icon-btn:hover { color: #172b43; background: #dce5ee; }
+  .sidebar[data-appearance=light] .sidebar-appearance { background: #dfe7ee; border-color: #cdd7e2; }
+  .sidebar[data-appearance=light] .sidebar-appearance button { color: #516279; }
+  .sidebar[data-appearance=light] .sidebar-appearance button:hover { background: #edf2f6; }
+  .sidebar[data-appearance=light] .sidebar-appearance button[aria-pressed=true] { color: #172b43; background: #fff; box-shadow: 0 1px 3px #172b4314; }
+}
+
+/* Keep the Core layout and use its module color for the light theme accents. */
+@media screen {
+  .has-core .sidebar[data-appearance=light] {
+    --core-line: #ccd7e2;
+    --core-text: #293d54;
+    --core-soft: #516279;
+    --sidebar-accent: color-mix(in srgb, var(--module-color) 65%, #242d41);
+    --sidebar-tint: color-mix(in srgb, var(--module-color) 15%, #f5f6f8);
+  }
+
+  .has-core .sidebar[data-appearance=light] .pilot-badge,
+  .has-core .sidebar[data-appearance=light] .workspace-switch {
+    background: #f5f8fb;
+    box-shadow: inset 0 0 0 1px var(--core-line);
+  }
+  .has-core .sidebar[data-appearance=light] .pilot-badge strong,
+  .has-core .sidebar[data-appearance=light] .workspace-switch strong,
+  .has-core .sidebar[data-appearance=light] .sidebar-user strong { color: #172b43; }
+  .has-core .sidebar[data-appearance=light] .pilot-badge-switch { border-color: var(--sidebar-accent); color: #293d54; }
+  .has-core .sidebar[data-appearance=light] .project-switch-link,
+  .has-core .sidebar[data-appearance=light] .project-switch-link:hover { color: var(--sidebar-accent); }
+
+  .has-core .sidebar[data-appearance=light] .pilot-badge-switch:hover,
+  .has-core .sidebar[data-appearance=light] .pilot-nav-group summary:hover,
+  .has-core .sidebar[data-appearance=light] .pilot-nav-group .sub-nav-item:hover,
+  .has-core .sidebar[data-appearance=light] .nav-rail-button:hover,
+  .has-core .sidebar[data-appearance=light] .nav-rail-group.open .nav-rail-button {
+    background: #dce5ee;
+    color: #172b43;
+  }
+  .has-core .sidebar[data-appearance=light] .pilot-nav-group[open] > summary { color: #172b43; }
+  .has-core .sidebar[data-appearance=light] .nav-item.active,
+  .has-core .sidebar[data-appearance=light] .pilot-nav-group .sub-nav-item.active,
+  .has-core .sidebar[data-appearance=light] .nav-flyout .sub-nav-item.active,
+  .has-core .sidebar[data-appearance=light] .nav-rail-button.active {
+    background: var(--sidebar-tint);
+    color: #172b43;
+    box-shadow: inset 3px 0 var(--sidebar-accent);
+    font-weight: 700;
+  }
+  .has-core .sidebar[data-appearance=light] :is(.nav-item, .sub-nav-item).active::before { display: none; }
+  .has-core .sidebar[data-appearance=light] .nav-flyout { background: #edf2f6; border-color: var(--core-line); }
+  .has-core:not(.sidebar-collapsed) .sidebar[data-appearance=light]::before {
+    bottom: 139px;
+    opacity: .55;
+    background: linear-gradient(90deg, transparent 10%, var(--sidebar-tint) 45%, color-mix(in srgb, var(--module-color) 40%, #e7edf2));
+  }
+  .has-core.sidebar-collapsed .sidebar[data-appearance=light]::before { display: none; }
+  .has-core .sidebar[data-appearance=light] :is(a, button, summary):focus-visible { outline-color: var(--sidebar-accent); }
+}

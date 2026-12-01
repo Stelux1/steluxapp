@@ -36,5 +36,6 @@ import './iso-book.css';
 import './certifications.css';
 import './ndt-batch-import.css';
 import './cut-list.css';
+import './sidebar-appearance.css';
 import App from './App.tsx';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
