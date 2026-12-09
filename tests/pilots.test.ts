@@ -36,6 +36,12 @@ test('both pilots carry the reference titles, module colours and menu groups in 
   for (const { pilot } of items) assert.doesNotMatch(pilot.title, /®/);
   assert.equal(PILOT_MAP.weld.groups[0].pinned, true);
   assert.deepEqual(PILOT_MAP.weld.groups[1].items, []);
+  for (const pilot of PILOTS) {
+    for (const group of pilot.groups.filter(group => group.items.length && group.title !== 'Start' && !group.pinned)) {
+      assert.ok(group.sections?.length, `${pilot.title}: ${group.title} opens section headings first`);
+      assert.deepEqual(group.sections.flatMap(section => section.items), group.items);
+    }
+  }
   const labels = (key: 'weld' | 'mto', title: string) => PILOT_MAP[key].groups.find(group => group.title === title)!.items.map(item => item.label);
   const sections = (title: string) => PILOT_MAP.weld.groups.find(group => group.title === title)!.sections!.map(group => [group.title, group.items.map(item => item.label)]);
   assert.deepEqual(sections('Technical Library'), [

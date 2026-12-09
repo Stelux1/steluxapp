@@ -32,11 +32,11 @@
 /* Section label and rows */
 .has-core:not(.sidebar-collapsed) .nav-label { padding: 0 14px 8px 28px; font-size: 10px; font-weight: 600; letter-spacing: .22em; color: var(--core-soft); }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group { margin: 0 14px; }
-.has-core:not(.sidebar-collapsed) .pilot-nav-group summary { min-height: 30px; padding: 6px 10px 6px 14px; gap: 12px; border-radius: 6px; font-size: 12px; font-weight: 400; color: var(--core-text); }
-.has-core:not(.sidebar-collapsed) .pilot-nav-group summary:hover { background: #ffffff0d; color: #fff; }
-.has-core:not(.sidebar-collapsed) .pilot-nav-group summary .nav-group-title { gap: 12px; }
-.has-core:not(.sidebar-collapsed) .pilot-nav-group summary .nav-group-title svg { width: 16px; height: 16px; color: var(--core-text); opacity: .95; }
-.has-core:not(.sidebar-collapsed) .pilot-nav-group summary > svg:last-child { opacity: .45; }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group > summary { min-height: 30px; padding: 6px 10px 6px 14px; gap: 12px; border-radius: 6px; font-size: 12px; font-weight: 400; color: var(--core-text); }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group > summary:hover { background: #ffffff0d; color: #fff; }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group > summary .nav-group-title { gap: 12px; }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group > summary .nav-group-title svg { width: 16px; height: 16px; color: var(--core-text); opacity: .95; }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group > summary > svg:last-child { opacity: .45; }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group[open] > summary { color: #fff; }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group .sub-nav-item { margin: 1px 0; padding: 6px 10px 6px 42px; min-height: 29px; border-left: 0; border-radius: 6px; font-size: 11.5px; color: var(--core-soft); }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group .sub-nav-item:hover { background: #ffffff0d; color: #fff; }
@@ -64,6 +64,11 @@
 /* The narrower menu (window below 1200px, 215px wide): Switch keeps its icon and title, the word moves out of sight so the Core name fits. */
 @media (min-width: 761px) and (max-width: 1200px) { .has-core:not(.sidebar-collapsed) .pilot-badge-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .has-core:not(.sidebar-collapsed) .pilot-badge-switch { padding: 3px 7px; } }
 
-.pilot-nav-section > span { display: block; padding: 8px 10px 3px; color: var(--core-soft, #aebbd1); font-size: 11px; font-weight: 600; }
-.pilot-nav-group .pilot-nav-section > span { padding-inline-start: 32px; }
+.pilot-nav-section > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 30px; padding: 6px 10px; border-radius: 6px; color: var(--core-text); font-size: 11.5px; font-weight: 600; list-style: none; cursor: pointer; }
+.pilot-nav-section > summary::-webkit-details-marker { display: none; }
+.pilot-nav-section > summary:hover { background: #ffffff0d; color: #fff; }
+.pilot-nav-section > summary svg { flex-shrink: 0; opacity: .65; }
+.pilot-nav-section[open] > summary svg { transform: rotate(180deg); }
+.pilot-nav-group .pilot-nav-section > summary { padding-inline-start: 32px; }
+.nav-flyout .pilot-nav-section .sub-nav-item { padding-inline-start: 22px; }
 .pilot-nav-empty { cursor: default; }

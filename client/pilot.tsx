@@ -170,11 +170,17 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
     document.addEventListener('scroll', moved, true); window.addEventListener('resize', moved);
     return () => { document.removeEventListener('mousedown', outside); document.removeEventListener('focusin', outside); document.removeEventListener('keydown', key); document.removeEventListener('scroll', moved, true); window.removeEventListener('resize', moved); };
   }, [panel]);
-  // Keep the whole panel on screen: a group low in the menu opens upwards as far as needed.
+  // Keep the panel on screen as opening a section changes its height.
   useLayoutEffect(() => {
     const box = panelBox.current; if (!box || !panel) return;
-    const over = box.getBoundingClientRect().bottom - (window.innerHeight - 12);
-    if (over > 1) setPanel({ ...panel, top: Math.max(12, panel.top - over) });
+    const align = () => {
+      const top = Math.min(panel.top, window.innerHeight - 12 - box.offsetHeight);
+      box.style.top = `${Math.max(12, top)}px`;
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(box);
+    return () => observer.disconnect();
   }, [panel]);
   const target = (item: PilotItem) => item.resource && RESOURCE_MAP[item.resource] && !item.path ? resourcePath(item.resource) : pilotItemPath(item);
   // Every page the workspace delivers is listed; one the profile may not open is greyed and opens the "no rights" page.
@@ -191,7 +197,10 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
     : <Link key={item.label} to={target(item)!} className={`sub-nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined} title={restricted(item) ? NO_RIGHTS_TEXT : undefined} onClick={() => setPanel(null)}>{item.label}</Link>;
   const groupEntries = (group: Pilot['groups'][number]) => group.sections ? group.sections.map(section => {
     const visible = section.items.filter(item => group.items.includes(item));
-    return visible.length ? <div className="pilot-nav-section" key={section.title}><span>{section.title}</span>{visible.map(entry)}</div> : null;
+    return visible.length ? <details className="pilot-nav-section" key={section.title}>
+      <summary><span>{section.title}</span><ChevronDown size={13} aria-hidden="true"/></summary>
+      {visible.map(entry)}
+    </details> : null;
   }) : group.items.map(entry);
   if (collapsed) return <>{groups.filter(group => group.items.length).map(group => {
     const Icon = GROUP_ICONS[group.icon], current = group.items.includes(active!), open = panel?.title === group.title, only = !group.sections && group.items.length === 1 && !group.items[0].action ? group.items[0] : null;
@@ -209,7 +218,12 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
       return <Link key={group.title} to={target(item)!} className={`nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined}><Icon size={15}/>{item.label}</Link>;
     }
     if (!group.items.length) return <div key={group.title} className="nav-item pilot-nav-empty"><Icon size={15}/>{group.title}</div>;
-    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group">
+    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group" onToggle={event => {
+      const groupElement = event.currentTarget;
+      if (event.target === groupElement && !groupElement.open) {
+        groupElement.querySelectorAll<HTMLDetailsElement>('.pilot-nav-section[open]').forEach(section => { section.open = false; });
+      }
+    }}>
     <summary><span className="nav-group-title"><Icon size={15}/>{group.title}</span><ChevronDown size={13}/></summary>
     {groupEntries(group)}
   </details>; })}</>;

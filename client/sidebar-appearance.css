@@ -103,7 +103,8 @@
   .has-core .sidebar[data-appearance=light] .project-switch-link:hover { color: var(--sidebar-accent); }
 
   .has-core .sidebar[data-appearance=light] .pilot-badge-switch:hover,
-  .has-core .sidebar[data-appearance=light] .pilot-nav-group summary:hover,
+  .has-core .sidebar[data-appearance=light] .pilot-nav-group > summary:hover,
+  .has-core .sidebar[data-appearance=light] .pilot-nav-section > summary:hover,
   .has-core .sidebar[data-appearance=light] .pilot-nav-group .sub-nav-item:hover,
   .has-core .sidebar[data-appearance=light] .nav-rail-button:hover,
   .has-core .sidebar[data-appearance=light] .nav-rail-group.open .nav-rail-button {
