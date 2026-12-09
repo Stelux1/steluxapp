@@ -53,12 +53,8 @@ export const FIXED_PART_LABELS: Record<string, string> = {
   'mto-report': 'MTO report per operation phase',
 };
 
-/**
- * Parts the ISO Book no longer offers (client change list 22.11.2026, image 8): every LISL variant except LISL [GU] and
- * Blank LISL, Task sheet (it was the cover page with the contents) and ITP 2 documents. They are not listed in the dialog
- * and a request that names one is refused. The LISL reports themselves stay in the Reports menu.
- */
-export const REMOVED_BOOK_PARTS = ['task-sheet', 'itp2', 'lisl:lisl', 'lisl:lisl-a3', 'lisl:lisl-mv', 'lisl:lisl-wq', 'lisl:lisl-gu-rev2', 'lisl:lisl-iss', 'lisl:lisl-gu-rev3', 'lisl:lisl-wq2'];
+/** Retired ISO Book parts are omitted from the picker and refused during generation. */
+export const REMOVED_BOOK_PARTS = ['task-sheet', 'itp2', 'lisl:lisl', 'lisl:lisl-a3', 'lisl:lisl-gu', 'lisl:lisl-mv', 'lisl:lisl-wq', 'lisl:lisl-gu-rev2', 'lisl:lisl-iss', 'lisl:lisl-gu-rev3', 'lisl:lisl-wq2'];
 
 /** Keys: `lisl:<registry key>` for each LISL document, `attachment:<attachment name id>` for each custom attachment name. */
 export const lislPartKey = (documentKey: string) => `lisl:${documentKey}`;

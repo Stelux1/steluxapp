@@ -58,8 +58,8 @@ export const NOT_IN_BOOK: Record<string, string> = {
   'hydrotest-request': 'A hydrotest request covers a test system of several isometrics; the book has no Hydrotest part.',
   'reserved-materials': 'Reserved materials lists the reservations of every isometric on the execution board; the book has no part for it.',  'request-for-quotation': 'A request for quotation covers the checked materials of one main project; the book has no part for it.',  'order-materials': 'An order of materials covers the checked materials of several isometrics; the book has no order part.',
   ...Object.fromEntries(DASHBOARD_REPORTS.map(report => [report.key, 'Reports of the Weld Core dashboard cover the welds of its filters, not one isometric.'])),
-  // The LISL variants the client took out of the ISO Book (client change list 22.11.2026); they stay in the Reports menu.
-  ...Object.fromEntries(REMOVED_BOOK_PARTS.filter(part => part.startsWith('lisl:')).map(part => [part.slice('lisl:'.length), 'This LISL variant is no part of the ISO Book any more (client change list 22.11.2026); it is printed from the Reports menu.'])),
+  // Retired book variants keep their standalone PDF endpoints.
+  ...Object.fromEntries(REMOVED_BOOK_PARTS.filter(part => part.startsWith('lisl:')).map(part => [part.slice('lisl:'.length), 'This LISL variant is no longer included in the ISO Book.'])),
 };
 
 /** The part a registry document fills: its own `bookPart`, else a match on its key (names of other agents' documents follow the reference's wording). */
@@ -116,7 +116,6 @@ export function bookPlans(registry: AnyPdfDefinition[], attachmentNames: Row[]):
     if (key === 'isometric') plans.push(...before);
     if (key === 'lisl') {
       const variants = registry.filter(definition => { const part = partOfDocument(definition); return part?.startsWith('lisl:'); });
-      if (!variants.length) plans.push(plan('lisl', 'LISL'));
       for (const definition of variants) plans.push({ ...plan(lislPartKey(definition.key), definition.title), generators: [definition], source: 'generated', files: false });
       continue;
     }

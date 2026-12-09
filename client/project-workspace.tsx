@@ -2,8 +2,8 @@ import { Fragment, useState, lazy, Suspense, type FormEvent, type ReactNode } fr
 import { IsoFlangesCard } from './flanges.tsx';
 import { projectInPilot } from '../shared/project-scope.ts';
 import { ISO_PAGE_MENU, dataLislUrl, headingHasOptions, menuGroups } from '../shared/iso-pages.ts';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileStack, FolderKanban, LayoutGrid, List, MapPin, Pencil, Plus, ScanLine, Upload, FileText, Download, Loader2 } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, FileStack, FolderKanban, LayoutGrid, List, MapPin, Pencil, Plus, ScanLine, Upload, FileText, Download, Loader2 } from 'lucide-react';
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useWorkspace, activeRows } from './context.tsx';
 import { Badge, Dropdown, EmptyState, Modal, Progress, SearchInput, TableScroll } from './components.tsx';
@@ -169,11 +169,12 @@ function DrawingDocuments({ documents }: { documents: Row[] }) {
 /**
  * The isometric page (client change list 22.11.2026, images 16–20). One slim top line: Main project › Sub-project › the
  * isometric switcher › LISL, with Options, Reports and Add weld at the right. Then four compact cards and, in Weld Core,
- * the LISL with no tab strip; Spools and Drawing documents open from Options. Material Core keeps its tabs. The Flanges
- * and WDI strips sit collapsed below the register.
+ * the LISL with no tab strip; Spools and Drawing documents open from Options. Material Core keeps its tabs. WDI and Flanges
+ * sit above the Weld Core register.
  */
 export function IsometricWorkspace() {
   const { isoId = '' } = useParams();
+  const [searchParams] = useSearchParams();
   const { rows, allRows, canRecord, canRun, canReadReport, hasFeature, isoCores } = useWorkspace(); const pilot = usePilot();
   const navigate = useNavigate(); const [phasing, setPhasing] = useState(false), [auditing, setAuditing] = useState(false), [attaching, setAttaching] = useState(false);
   const [editor, setEditor] = useState(''), [editingSpool, setEditingSpool] = useState<Row | undefined>(), [selectedTab, setTab] = useState(pilot?.pilot.key === 'mto' ? 'mto' : 'welds'), [upload, setUpload] = useState('');
@@ -188,6 +189,16 @@ export function IsometricWorkspace() {
   // Weld Core: the LISL is the page (no tab strip). Material Core keeps its materials and Cut list tabs, the other profiles every tab;
   // the calculation tab left Material Core with its Calculations section (client, 20.11.2026).
   const lislPage = pilot?.pilot.key === 'weld';
+  const canViewWdi = canRecord('welds') && canRecord('diameters');
+  if (lislPage && searchParams.get('view') === 'wdi-progress') {
+    if (!canViewWdi) return <EmptyState title="WDI progress unavailable" description="Your profile does not include welds and diameters."/>;
+    return <div className="page workflow-page iso-workspace">
+      <div className="page-heading"><div><h1>WDI Progress</h1><p>{String(iso.isoNo)}</p></div>
+        <Link className="btn" to={`/workspace/isometrics/${isoId}`}><ArrowLeft size={15}/>Back to LISL</Link>
+      </div>
+      <section className="panel project-wdi-panel"><WdiProgress welds={welds} diameters={rows.diameters || []}/></section>
+    </div>;
+  }
   const weldTabs = !pilot, mtoTabs = !pilot || pilot.pilot.key === 'mto';
   const tabs = lislPage ? [] : [...(weldTabs ? [['welds', 'LISL · Welds', welds.length]] : []), ...(mtoTabs ? (['mto', 'calculation', 'cut-list'] as const).filter(key => canReadReport(key) && !(pilot && key === 'calculation')).map(key => [key, key === 'mto' ? (pilot ? 'Materials' : 'MTO') : key === 'calculation' ? 'Calculation · MSPS' : 'Cut list', activeRows(rows, key === 'mto' ? 'iso_materials' : key === 'calculation' ? 'calculation_lines' : 'cut_list').filter(row => row.isoId === isoId).length]) : []), ...(canRecord('spools') ? [['spools', 'Spools', spools.length]] : []), ...(canRecord('attachments') ? [['documents', 'Documents', documents.length]] : [])];
   const tab = lislPage ? 'welds' : tabs.some(([key]) => key === selectedTab) ? selectedTab : String(tabs[0]?.[0] || '');
@@ -227,13 +238,19 @@ export function IsometricWorkspace() {
     <div className="iso-topline-actions">{switchCore}{actions}</div>
   </div>;
   const header = <IsometricHeader iso={iso} project={project} documents={documents} onEditIsometric={canEdit ? () => setEditor('isometrics') : undefined} quantities={quantities} onQuantities={setQuantities}/>;
-  const strips = <div className="iso-strips">
-    <IsoFlangesCard isoId={isoId}/>
-    {canRecord('welds') && canRecord('diameters') && <details className="panel iso-wdi-panel"><summary>Weld inch progress (WDI)<span>{wdiProgress(welds, rows.diameters || []).percent}% completed</span></summary><WdiProgress welds={welds} diameters={rows.diameters || []}/></details>}
-  </div>;
+  const flanges = <IsoFlangesCard isoId={isoId}/>;
+  const wdiPercent = canViewWdi ? wdiProgress(welds, rows.diameters || []).percent : null;
+  const wdiLink = wdiPercent !== null && <Link className="panel iso-wdi-link" to="?view=wdi-progress" target="_blank" rel="noopener noreferrer">
+    <strong>WDI Progress<span className="sr-only"> (opens in a new tab)</span></strong>
+    <span>{wdiPercent}% completed<ArrowUpRight size={15} aria-hidden="true"/></span>
+  </Link>;
+  const wdiPanel = wdiPercent !== null && <details className="panel iso-wdi-panel">
+    <summary>Weld inch progress (WDI)<span>{wdiPercent}% completed</span></summary>
+    <WdiProgress welds={welds} diameters={rows.diameters || []}/>
+  </details>;
   return <div className={`page workflow-page iso-workspace${lislPage ? ' iso-workspace-lisl' : ''}`}>
     <h1 className="sr-only">Isometric {String(iso.isoNo)}</h1>
-    {lislPage ? <WeldsPanel iso={iso} pageItem={pageItem} layout={({ menu, addWeld, panel }) => <>{topLine(<>{menu}<PdfReportsMenu iso={iso}/>{addWeld}</>)}{header}{panel}{strips}</>}/> : <>
+    {lislPage ? <WeldsPanel iso={iso} pageItem={pageItem} layout={({ menu, addWeld, panel }) => <>{topLine(<>{menu}<PdfReportsMenu iso={iso}/>{addWeld}</>)}{header}<div className="iso-strips">{wdiLink}{flanges}</div>{panel}</>}/> : <>
       {topLine(<>{groupedMenu(menuGroups(ISO_PAGE_MENU, entry => pageItem(entry.key, entry.label)))}<PdfReportsMenu iso={iso}/>{pilot?.pilot.key === 'mto' && <IsoBookButton iso={iso}/>}</>)}
       {header}
       <div className="iso-workspace-tabs" role="tablist" aria-label={pilot ? `${pilot.pilot.title} isometric records` : 'Isometric records'}>{tabs.map(([key, title, total]) => <button key={String(key)} id={`iso-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`iso-panel-${isoId}`} tabIndex={tab === key ? 0 : -1} onKeyDown={event => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); const buttons = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('button')); const next = buttons[(buttons.indexOf(event.currentTarget) + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length]; next.click(); next.focus(); } }} onClick={event => { setTab(String(key)); event.currentTarget.focus(); }}>{String(title)}<span>{String(total)}</span></button>)}</div>
@@ -245,7 +262,7 @@ export function IsometricWorkspace() {
         {tab === 'spools' && <section className="panel"><div className="panel-heading"><h2>Spools</h2>{canRecord('spools', 'insert') && <button className="btn primary" onClick={() => editSpool(undefined)}><Plus size={16}/>Add spool</button>}</div><SpoolsTable spools={spools} welds={welds} onEdit={editSpool}/></section>}
         {tab === 'documents' && <section className="panel iso-documents"><div className="panel-heading"><h2>Drawing documents</h2>{canRecord('isometrics', 'import', iso) && <button className="btn" onClick={() => setUpload('ISO')}><Upload size={15}/>Upload document</button>}</div><DrawingDocuments documents={documents}/></section>}
       </div>
-      {strips}
+      <div className="iso-strips">{flanges}{wdiPanel}</div>
     </>}
     {/* Options → Spools / Drawing documents (Weld Core). The list steps aside while its editor or upload is open, and comes back after. */}
     {listing === 'spools' && !editor && <Modal title="Spools" subtitle={String(iso.isoNo)} wide onClose={() => setListing('')}><div className="modal-body iso-listing">{canRecord('spools', 'insert') && <div className="iso-listing-actions"><button type="button" className="btn primary" onClick={() => editSpool(undefined)}><Plus size={16}/>Add spool</button></div>}<SpoolsTable spools={spools} welds={welds} onEdit={editSpool}/></div><div className="modal-footer"><button type="button" className="btn" onClick={() => setListing('')}>Close</button></div></Modal>}

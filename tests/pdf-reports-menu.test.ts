@@ -7,7 +7,7 @@ import { NDT_FORM_COLUMNS, COLUMN_TABLE } from '../shared/pdf-ndt-columns.ts';
 
 test('the Reports menu of the Weld isometric page lists the documents in the revised order', () => {
   assert.deepEqual(pdfEntries('weld', 'isometric').map(entry => entry.label), [
-    'LISL Report [GU]', 'Blank LISL template', 'Weld card', 'Weld labels', 'Punch list - blank', "Welder's summary",
+    'Blank LISL template', 'Weld card', 'Weld labels', 'Punch list - blank', "Welder's summary",
   ]);
   // ISO Book follows Punch list - blank (a button of its own); entries that are not in the captured menu come after it.
   assert.deepEqual(pdfEntries('weld', 'isometric').filter(entry => entry.extra).map(entry => entry.key), ['welders-summary']);
@@ -23,7 +23,7 @@ test('every menu entry has a document on the server, and every document a menu e
   // Documents of their own record (requests, releases, punch / flange / pick lists) are printed from that record's page.
   const elsewhere = PDF_DOCUMENTS.filter(document => !menu.includes(document.key)).map(document => [document.key, document.scope]);
   assert.deepEqual(elsewhere.filter(([, scope]) => scope !== 'scoped').map(([key]) => key).sort(),
-    ['lisl', 'lisl-a3', 'lisl-mv', 'lisl-iss', 'lisl-wq', 'lisl-wq2', 'lisl-gu-rev2', 'lisl-gu-rev3'].sort(),
+    ['lisl', 'lisl-a3', 'lisl-mv', 'lisl-iss', 'lisl-wq', 'lisl-wq2', 'lisl-gu', 'lisl-gu-rev2', 'lisl-gu-rev3'].sort(),
     'the withdrawn LISL formats remain available through their existing API endpoints');
 });
 

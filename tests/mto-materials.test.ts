@@ -781,7 +781,7 @@ test('the Materials table is sorted by Picked ascending, filtered by Type and se
 
 test('Print passes the Type chosen on the panel to the MTO report', () => {
   const item = pdfEntries('mto', 'materials').find(entry => entry.key === 'mto-report')!;
-  const query = pdfQuery(item, 'iso-1', { type: 'All', weldRecord: true, signature: false, phase: 'phase-3', projectId: '', siteId: '' });
+  const query = pdfQuery(item, 'iso-1', { phase: 'phase-3', projectId: '', siteId: '' });
   assert.equal(new URLSearchParams(query).get('phase'), 'phase-3');
 });
 

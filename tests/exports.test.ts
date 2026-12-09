@@ -15,7 +15,7 @@ import { buildWeldExport, parseIncludeCodes } from '../shared/reports.ts';
 import { EXPORT_TABLES, INVENTORY_EXPORT_COLUMNS, ORDER_MATERIALS_EXPORT_COLUMNS, areaVerb, releaseExportTable, tableCsv } from '../shared/export-tables.ts';
 import { LISL_VT_SOURCES, hostedSiteFields } from '../shared/site-settings.ts';
 import { issModel, issVtSource } from '../shared/pdf-lisl-iss-wq.ts';
-import { PDF_MENU, pdfQuery, weldRecordBox } from '../client/pdf-reports.tsx';
+import { PDF_MENU, pdfQuery } from '../client/pdf-reports.tsx';
 import { WELD_CODE_ROWS, exportWeldsQuery } from '../client/export-welds.tsx';
 import type { Row } from '../shared/types.ts';
 
@@ -221,18 +221,10 @@ test('mto-procurement-stock-025: Order materials Export is an Excel file of the 
   assert.equal(tableCsv(['A'], [[1]]), '﻿"A"\r\n"1"');
 });
 
-// ---- scn-SB-N7: the LISL dialog ------------------------------------------------------------------------------------------------
-
-test('scn-SB-N7: the GU Weld record box prints a form to fill in when checked', () => {
-  assert.equal(weldRecordBox.checked(true), false, 'by default the record is printed and the box is not ticked');
-  assert.equal(weldRecordBox.value(true), false, 'ticking the box prints the form without the record');
-  const lisl = PDF_MENU.find(item => item.key === 'lisl-gu')!;
-  assert.equal(pdfQuery(lisl, 'iso-1', { type: 'All', weldRecord: weldRecordBox.value(false), signature: false }).get('weldRecord'), '1');
-  assert.equal(pdfQuery(lisl, 'iso-1', { type: 'All', weldRecord: weldRecordBox.value(true), signature: false }).get('weldRecord'), '0');
-  assert.deepEqual(lisl.options, ['type', 'weldRecord', 'signature'], 'LISL Report: Type, Weld record, Signature on each page');
+test('Blank LISL generates directly for the selected isometric', () => {
   const blank = PDF_MENU.find(item => item.key === 'lisl-blank')!;
-  assert.deepEqual(blank.options, [], 'the blank template has no signature option that it would ignore');
-  assert.equal(pdfQuery(blank, 'iso-1', { type: 'All', weldRecord: true, signature: true }).has('signature'), false);
+  assert.deepEqual(blank.options, []);
+  assert.equal(pdfQuery(blank, 'iso-1', {}).toString(), 'isoId=iso-1');
 });
 
 // ---- delta-I2b-002: LISL [ISS] VT source ---------------------------------------------------------------------------------------

@@ -209,7 +209,7 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
       return <Link key={group.title} to={target(item)!} className={`nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined}><Icon size={15}/>{item.label}</Link>;
     }
     if (!group.items.length) return <div key={group.title} className="nav-item pilot-nav-empty"><Icon size={15}/>{group.title}</div>;
-    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group" open={group.items.includes(active!)}>
+    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group">
     <summary><span className="nav-group-title"><Icon size={15}/>{group.title}</span><ChevronDown size={13}/></summary>
     {groupEntries(group)}
   </details>; })}</>;

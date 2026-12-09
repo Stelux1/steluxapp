@@ -1,6 +1,6 @@
 import { previewPdf } from './pdf-preview.ts';
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { BookOpen, FileText, Loader2 } from 'lucide-react';
+import { BookOpen, ChevronDown, FileText, Loader2 } from 'lucide-react';
 import type { Row } from '../shared/types.ts';
 import { BOOK_GROUPING_LABELS, BOOK_GROUPINGS, type BookGrouping, type BookPartsResponse } from '../shared/iso-book.ts';
 import { api, ApiError, currentPilot } from './api.ts';
@@ -21,30 +21,42 @@ async function bookBlob(body: unknown): Promise<{ blob: Blob; pages: number }> {
 export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping = 'by-isometric', onClose }: { isos: Row[]; choose?: boolean; /** How several isometrics are combined when the dialog opens ("Generate grouped Iso book" opens it on by-part). */ grouping?: BookGrouping; onClose: () => void }) {
   const id = useId();
   const [picked, setPicked] = useState<string[]>(choose ? [] : isos.map(iso => iso.id));
-  const [listing, setListing] = useState<BookPartsResponse | null>(null), [loading, setLoading] = useState(false), [loadError, setLoadError] = useState(''), [reload, setReload] = useState(0);
+  const [reload, setReload] = useState(0);
+  const [partsResult, setPartsResult] = useState<{
+    requestKey: string; listing: BookPartsResponse | null; error?: string;
+  } | null>(null);
   const [checked, setChecked] = useState<Set<string>>(new Set()), [grouping, setGrouping] = useState<BookGrouping>(initialGrouping);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState('');
   const first = useRef(true);
   const key = picked.join(',');
+  const requestKey = `${reload}:${key}`;
+  const currentResult = key && partsResult?.requestKey === requestKey ? partsResult : null;
+  const listing = currentResult?.listing ?? null;
+  const loadError = currentResult?.error;
+  const loading = Boolean(key && !currentResult);
   useEffect(() => {
-    if (!picked.length) { setListing(null); setLoadError(''); return; }
-    let live = true; setLoading(true); setLoadError('');
+    if (!key) return;
+    let live = true;
     api<BookPartsResponse>(`/iso-book/parts?isoIds=${encodeURIComponent(key)}`).then(result => {
       if (!live) return;
-      setListing(result);
-      // The first load ticks everything that is available; later loads keep the user's choice where it still applies.
-      setChecked(old => { const available = new Set(result.parts.filter(part => part.available).map(part => part.key)); return first.current ? available : new Set([...old].filter(part => available.has(part))); });
+      const initial = first.current;
       first.current = false;
-    }).catch(failure => { if (live) { setListing(null); setLoadError(failure instanceof ApiError ? failure.message : 'The parts of the book could not be loaded.'); } }).finally(() => { if (live) setLoading(false); });
+      setPartsResult({ requestKey, listing: result });
+      // Initially select every available part. Keep the user's selection on later requests.
+      const available = new Set(result.parts.filter(part => part.available).map(part => part.key));
+      setChecked(old => initial ? available : new Set([...old].filter(part => available.has(part))));
+    }).catch(failure => {
+      if (live) setPartsResult({ requestKey, listing: null, error: failure instanceof ApiError ? failure.message : 'The parts of the book could not be loaded.' });
+    });
     return () => { live = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, reload]);
+  }, [key, requestKey]);
   const available = useMemo(() => (listing?.parts || []).filter(part => part.available), [listing]);
-  const ordered = useMemo(() => (listing?.parts || []).filter(part => checked.has(part.key)).map(part => part.key), [listing, checked]);
+  const unavailable = useMemo(() => (listing?.parts || []).filter(part => !part.available), [listing]);
+  const ordered = available.filter(part => checked.has(part.key)).map(part => part.key);
   const title = picked.length === 1 ? String(isos.find(iso => iso.id === picked[0])?.isoNo ?? '') : `${picked.length} isometrics`;
   const toggle = (partKey: string, on: boolean) => { setChecked(old => { const next = new Set(old); if (on) next.add(partKey); else next.delete(partKey); return next; }); setDone(''); };
   async function generate(event: FormEvent) {
-    event.preventDefault(); if (!ordered.length || !picked.length) return;
+    event.preventDefault(); if (busy || loading || !ordered.length || !picked.length) return;
     setBusy(true); setError(''); setDone('');
     try {
       let pages = 0;
@@ -61,23 +73,30 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
       <div className="modal-body">
         {error && <div className="alert error" role="alert">{error}</div>}
         {done && <div className="alert success" role="status"><FileText size={15} aria-hidden="true"/> {done}</div>}
-        {choose && <fieldset className="iso-book-isos"><legend>Isometrics</legend>
-          <div className="iso-book-bulk"><button type="button" className="text-link" onClick={() => setPicked(isos.map(iso => iso.id))}>Check all</button><button type="button" className="text-link" onClick={() => setPicked([])}>Clear</button><span role="status">{picked.length} of {isos.length} checked</span></div>
+        {choose && <fieldset className="iso-book-isos" disabled={busy}><legend>Isometrics</legend>
+          <div className="iso-book-bulk"><button type="button" className="text-link" onClick={() => { setPicked(isos.map(iso => iso.id)); setDone(''); }}>Check all</button><button type="button" className="text-link" onClick={() => { setPicked([]); setDone(''); }}>Clear</button><span role="status">{picked.length} of {isos.length} checked</span></div>
           {isos.length ? <ul>{isos.map(iso => <li key={iso.id}><label><input type="checkbox" checked={picked.includes(iso.id)} onChange={event => { setPicked(old => event.target.checked ? [...old, iso.id] : old.filter(item => item !== iso.id)); setDone(''); }}/><span>{String(iso.isoNo)}</span></label></li>)}</ul> : <p className="muted">This project has no isometrics yet.</p>}
         </fieldset>}
+        {picked.length > 1 && listing && <fieldset className="iso-book-grouping" disabled={busy}><legend>Book grouping</legend>
+          {BOOK_GROUPINGS.map(value => <label key={value}><input type="radio" name={`${id}-grouping`} value={value} checked={grouping === value} onChange={() => { setGrouping(value); setDone(''); }}/><span>{BOOK_GROUPING_LABELS[value]}</span></label>)}
+        </fieldset>}
         {!picked.length ? <p className="muted" role="status">Check at least one isometric to see the parts of the book.</p>
-          : loading && !listing ? <p role="status"><Loader2 size={15} className="spin" aria-hidden="true"/> Loading the parts…</p>
+          : loading ? <p role="status"><Loader2 size={15} className="spin" aria-hidden="true"/> Loading the parts…</p>
           : loadError ? <div className="alert error" role="alert">{loadError} <button type="button" className="text-link" onClick={() => setReload(count => count + 1)}>Try again</button></div>
           : listing && <fieldset className="iso-book-parts" disabled={busy}><legend>Parts of the book</legend>
-            <div className="iso-book-bulk"><button type="button" className="text-link" onClick={() => setChecked(new Set(available.map(part => part.key)))}>Check all available</button><button type="button" className="text-link" onClick={() => setChecked(new Set())}>Clear</button><span role="status">{ordered.length} of {available.length} available parts checked</span></div>
-            <ul>{listing.parts.map(part => { const inputId = `${id}-${part.key}`; return <li key={part.key} className={part.available ? '' : 'iso-book-off'}>
-              <label htmlFor={inputId}><input id={inputId} type="checkbox" checked={checked.has(part.key)} disabled={!part.available} aria-describedby={part.reason ? `${inputId}-why` : undefined} onChange={event => toggle(part.key, event.target.checked)}/><span>{part.label}{part.position && <em> · {part.position === 'Before Isometric' ? 'before the isometric' : 'after the isometric'}</em>}</span></label>
-              {part.reason && <small id={`${inputId}-why`}>{part.reason}</small>}
-            </li>; })}</ul>
+            <div className="iso-book-bulk">
+              <strong role="status">{ordered.length} of {available.length} available parts selected</strong>
+              <button type="button" className="text-link" disabled={ordered.length === available.length} onClick={() => { setChecked(new Set(available.map(part => part.key))); setDone(''); }}>Select all available</button>
+              <button type="button" className="text-link" disabled={!ordered.length} onClick={() => { setChecked(new Set()); setDone(''); }}>Clear selection</button>
+            </div>
+            {available.length > 0 ? <ul className="iso-book-available">{available.map(part => <li key={part.key}>
+              <label><input type="checkbox" checked={checked.has(part.key)} onChange={event => toggle(part.key, event.target.checked)}/><span>{part.label}{part.position && <small>{part.position === 'Before Isometric' ? 'Before the isometric' : 'After the isometric'}</small>}</span></label>
+            </li>)}</ul> : <p className="muted">No parts are available for the selected isometrics.</p>}
+            {unavailable.length > 0 && <details className="iso-book-unavailable">
+              <summary>Unavailable parts ({unavailable.length})<ChevronDown size={16} aria-hidden="true"/></summary>
+              <ul>{unavailable.map(part => <li key={part.key}><strong>{part.label}</strong>{part.reason && <small>{part.reason}</small>}</li>)}</ul>
+            </details>}
           </fieldset>}
-        {picked.length > 1 && listing && <fieldset className="iso-book-grouping" disabled={busy}><legend>Several isometrics</legend>
-          {BOOK_GROUPINGS.map(value => <label key={value}><input type="radio" name={`${id}-grouping`} value={value} checked={grouping === value} onChange={() => setGrouping(value)}/><span>{BOOK_GROUPING_LABELS[value]}</span></label>)}
-        </fieldset>}
         {listing && <small className="iso-book-limits">A book may hold at most {listing.limits.pages} pages and {Math.round(listing.limits.inputBytes / 1024 / 1024)} MB of uploaded files. Uploaded PDFs and PNG / JPEG images are included; other file types are listed on the last page.</small>}
       </div>
       <div className="modal-footer"><button type="button" className="btn" onClick={onClose}>Close</button><button type="submit" className="btn primary" disabled={busy || loading || !ordered.length || !picked.length}>{busy ? <><Loader2 size={15} className="spin"/>Creating the book…</> : 'Create ISO Book'}</button></div>

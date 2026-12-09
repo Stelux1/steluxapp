@@ -70,7 +70,7 @@ const pdfOf = async (response: Response) => {
   const bytes = new Uint8Array(await response.arrayBuffer()); assert.equal(Buffer.from(bytes.subarray(0, 5)).toString(), '%PDF-'); return bytes;
 };
 const texts = async (response: Response) => { const document = await readPdf(await pdfOf(response)); return { document, pages: document.pages, all: document.pages.flatMap(page => page.text) }; };
-const ALL_GENERATED = ['lisl:lisl-gu', 'lisl-blank', 'weld-labels', 'welders-summary'];
+const ALL_GENERATED = ['lisl-blank', 'weld-labels', 'welders-summary'];
 const pageOf = (pages: { text: string[] }[], marker: string) => pages.findIndex(page => page.text.includes(marker));
 
 test('the dialog lists every part in the reference order; parts without a generator or files are disabled with a reason, nothing is faked', async t => {
@@ -78,7 +78,7 @@ test('the dialog lists every part in the reference order; parts without a genera
   const listing = await f.parts(f.admin, 'iso-1');
   assert.deepEqual(listing.isometrics, [{ id: 'iso-1', isoNo: 'STX-CW-001' }]);
   const labels = listing.parts.map(part => part.label);
-  const order = ['ITP documents', 'Isometric drawing', 'ITP', 'Isometric', 'NDT report', 'Material certificate', 'Signed release', 'NDT Pre', 'NDT', 'PWHT', 'LISL Report [GU]', 'Blank LISL', 'Weld Label', 'Pick lists', 'Punch list', 'Punch list (blank)', 'Flange report', 'Certificate index', 'PQR', 'WPS', 'NDT process documents', "Welder's summary", 'Visual reports', 'Prefab release', 'Field release', 'Material certificates', 'MTO report per operation phase'];
+  const order = ['ITP documents', 'Isometric drawing', 'ITP', 'Isometric', 'NDT report', 'Material certificate', 'Signed release', 'NDT Pre', 'NDT', 'PWHT', 'Blank LISL', 'Weld Label', 'Pick lists', 'Punch list', 'Punch list (blank)', 'Flange report', 'Certificate index', 'PQR', 'WPS', 'NDT process documents', "Welder's summary", 'Visual reports', 'Prefab release', 'Field release', 'Material certificates', 'MTO report per operation phase'];
   assert.deepEqual(labels.filter(label => order.includes(label)), order.filter(label => label !== 'Blank LISL' || labels.includes('Blank LISL')).filter(label => labels.includes(label)));
   assert.ok(!labels.includes('Hydrotest report'), 'attachment names not flagged "ISO Book" get no checkbox');
   const part = (key: string) => listing.parts.find(item => item.key === key)!;
@@ -88,8 +88,8 @@ test('the dialog lists every part in the reference order; parts without a genera
   for (const key of ['ndt', 'punch-list', 'punch-list-blank', 'flange-report', 'certificate-index']) assert.equal(part(key).available, true, key);
   // Client change list 22.11.2026 (image 8): the removed parts are not offered at all.
   for (const key of REMOVED_BOOK_PARTS) assert.ok(!listing.parts.some(item => item.key === key), `${key} is not offered`);
-  for (const label of ['Task sheet', 'ITP 2 document', 'LISL Report', 'LISL Report (A3)', 'LISL Report [MV]', 'LISL Report [WQ]', 'LISL Report [GU Rev 2]', 'LISL Report [ISS]', 'LISL Report [GU Rev 3]', 'LISL Report [WQ ver 2]']) assert.ok(!labels.includes(label), label);
-  assert.deepEqual(listing.parts.filter(item => item.key.startsWith('lisl')).map(item => item.key), ['lisl:lisl-gu', 'lisl-blank'], 'LISL [GU] and Blank LISL stay');
+  for (const label of ['Task sheet', 'ITP 2 document', 'LISL Report', 'LISL Report (A3)', 'LISL Report [GU]', 'LISL Report [MV]', 'LISL Report [WQ]', 'LISL Report [GU Rev 2]', 'LISL Report [ISS]', 'LISL Report [GU Rev 3]', 'LISL Report [WQ ver 2]']) assert.ok(!labels.includes(label), label);
+  assert.deepEqual(listing.parts.filter(item => item.key.startsWith('lisl')).map(item => item.key), ['lisl-blank'], 'only Blank LISL is offered');
   for (const key of ['itp', 'isometric', 'wps', 'pqr', 'material-certificates', 'pick-lists', 'prefab-release', 'field-release']) {
     assert.equal(part(key).available, false, key); assert.ok(part(key).reason && part(key).reason!.length > 10, `${key} says why`);
   }
@@ -113,7 +113,7 @@ test('registry-driven: documents added to PDF_DOCUMENTS by other tasks are offer
   const plan = (key: string) => plans.find(item => item.key === key)!;
   assert.equal(plan('pick-lists').generators.length, 1); assert.equal(plan('punch-list-blank').generators.length, 1); assert.equal(plan('punch-list').generators.length, 0);
   assert.equal(plan('prefab-release').generators[0].key, 'anything');
-  assert.deepEqual(plans.filter(item => item.key.startsWith('lisl:')).map(item => item.label), ['LISL [GU]'], 'LISL and LISL A3 are no part of the book any more');
+  assert.deepEqual(plans.filter(item => item.key.startsWith('lisl:')).map(item => item.label), [], 'retired LISL variants are omitted');
   assert.equal(partOfDocument({ key: 'lisl-blank', title: '', report: 'lisl', build }), 'lisl-blank');
 });
 
@@ -124,7 +124,7 @@ test('every document of PDF_DOCUMENTS fills its part of the book in the referenc
   assert.deepEqual(Object.keys(NOT_IN_BOOK).filter(key => !PDF_DOCUMENTS.some(definition => definition.key === key)), [], 'NOT_IN_BOOK names registry documents only');
   assert.deepEqual(Object.fromEntries(placed), {
     'ndt-pre-request': 'ndt-pre', 'ndt-request': 'ndt', 'pwht-request': 'pwht',
-    'lisl-gu': 'lisl:lisl-gu', 'lisl-blank': 'lisl-blank', 'iso-book-weld-labels': 'weld-labels',
+    'lisl-blank': 'lisl-blank', 'iso-book-weld-labels': 'weld-labels',
     'pick-list': 'pick-lists', 'punch-list': 'punch-list', 'punch-list-blank': 'punch-list-blank', 'flange-report': 'flange-report', 'certification-index': 'certificate-index',
     'welders-summary': 'welders-summary', 'visual-report': 'visual-reports', 'prefab-release': 'prefab-release', 'field-release': 'field-release', 'mto-report': 'mto-report',
   });
@@ -134,10 +134,9 @@ test('every document of PDF_DOCUMENTS fills its part of the book in the referenc
   for (let index = 1; index < fixed.length; index++) assert.ok(position(fixed[index - 1]) < position(fixed[index]), `${fixed[index - 1]} before ${fixed[index]}`);
   const variants = order.filter(key => key.startsWith('lisl:'));
   assert.deepEqual(variants, PDF_DOCUMENTS.filter(definition => placed.get(definition.key)?.startsWith('lisl:')).map(definition => `lisl:${definition.key}`));
-  assert.ok(position('pwht') < position(variants[0]) && position(variants.at(-1)!) < position('lisl-blank'));
   assert.equal(position('weld-labels'), position('lisl-blank') + 1, 'Weld Label follows the LISL parts');
   for (const key of REMOVED_BOOK_PARTS) assert.equal(position(key), -1, key);
-  for (const key of ['lisl', 'lisl-a3', 'lisl-mv', 'lisl-wq', 'lisl-gu-rev2', 'lisl-iss', 'lisl-gu-rev3', 'lisl-wq2']) assert.ok(PDF_DOCUMENTS.some(definition => definition.key === key) && NOT_IN_BOOK[key], `${key} stays a report, outside the book`);
+  for (const key of ['lisl', 'lisl-a3', 'lisl-gu', 'lisl-mv', 'lisl-wq', 'lisl-gu-rev2', 'lisl-iss', 'lisl-gu-rev3', 'lisl-wq2']) assert.ok(PDF_DOCUMENTS.some(definition => definition.key === key) && NOT_IN_BOOK[key], `${key} stays a report, outside the book`);
 });
 
 test('Weld Label: one label per weld with weld number, ISO number, spool, main project and a QR code of the weld link', async t => {
@@ -186,7 +185,7 @@ test('the merged book: no cover (Task sheet left the book); parts in order; foot
   await ok(await f.upload(f.admin, 'certifications', 'cert-h1043', Buffer.from('PK\x03\x04 a word document'), 'cert-h1043.pdf'));
   const older = f.store.list('attachments').find(row => row.name === 'cert-h1043.pdf')!; f.store.update('attachments', older.id, { name: 'cert-h1043.docx' }, older._version, SYSTEM);
   await ok(await f.upload(f.admin, 'certifications', 'certificate-3', await f.document('CERT3', 1), 'unused.pdf'));
-  const parts = ['itp', 'isometric', 'ndt', 'wps', 'material-certificates', 'lisl:lisl-gu', 'lisl-blank', 'weld-labels', 'welders-summary', ...(await f.parts(f.admin, 'iso-1')).parts.filter(part => part.source === 'custom' && part.available).map(part => part.key)];
+  const parts = ['itp', 'isometric', 'ndt', 'wps', 'material-certificates', 'lisl-blank', 'weld-labels', 'welders-summary', ...(await f.parts(f.admin, 'iso-1')).parts.filter(part => part.source === 'custom' && part.available).map(part => part.key)];
   const response = await f.book(f.admin, { isoIds: ['iso-1'], parts });
   assert.match(response.headers.get('content-disposition') || '', /^attachment; filename="\d{4}-\d\d-\d\d-STX-2401-ISO-Book-STX-CW-001\.pdf"$/);
   assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -324,7 +323,7 @@ test('access: the book never yields a file the account could not download direct
   assert.equal((await f.book(f.admin, { isoIds: ['iso-1'], parts: ['isometric'] }, '')).status, 403, 'no pilot on the POST');
   const mto = await f.parts(c, 'iso-1', 'mto');
   assert.equal(mto.parts.find(item => item.key === 'isometric')!.available, true);
-  assert.equal(mto.parts.find(item => item.key === 'lisl:lisl-gu')!.available, false, 'MTO Pilot has no LISL report, so no LISL part');
+  assert.ok(!mto.parts.some(item => item.key === 'lisl:lisl-gu'), 'GU is omitted in both pilots');
   assert.equal((await f.book(c, { isoIds: ['iso-1'], parts: ['lisl:lisl-gu'] }, 'mto')).status, 422);
   assert.equal((await f.book(c, { isoIds: ['iso-1'], parts: ['isometric'] }, 'mto')).status, 200, 'the book works in both pilots');
   // Unknown or unreadable isometrics.

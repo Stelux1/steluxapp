@@ -97,11 +97,16 @@
 .iso-switcher .icon-btn { width: 30px; height: 30px; min-height: 30px; }
 .iso-switcher .iso-started-tag { margin-left: 6px; font-size: 12px; }
 .iso-topline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-/* Flanges and WDI: slim strips below the register. */
+/* Compact WDI and Flanges rows. */
 .iso-strips { display: grid; gap: 8px; margin-top: 2px; }
 .iso-strips > * { margin-bottom: 0; }
 .iso-workspace .iso-strips .iso-flanges { padding: 6px 14px; margin-bottom: 0; }
 .iso-workspace .iso-strips .iso-wdi-panel { margin-bottom: 0; }
+.iso-wdi-link { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 8px 14px; color: var(--ink); font-size: 13px; text-decoration: none; }
+.iso-wdi-link:hover { border-color: var(--module-color); }
+.iso-wdi-link > span { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+.iso-wdi-link svg { color: var(--module-color); }
+
 /* Options → Spools / Drawing documents (Weld Core). */
 .iso-listing-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
 .iso-listing.iso-documents .attachment-row { margin-inline: 0; }

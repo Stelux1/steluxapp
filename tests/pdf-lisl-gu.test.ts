@@ -62,11 +62,11 @@ const input = (store: Store, extra: Partial<OwnerFormInput> = {}): OwnerFormInpu
 
 const stamp = { _version: 1, _archived: false, _updatedAt: '', _createdAt: '2026-01-01T00:00:00Z' };
 
-test('all four PDFs keep LISL access rules and only GU appears in Reports', () => {
+test('all four PDFs keep their standalone endpoints and LISL access rules', () => {
   for (const form of FORMS) {
     assert.equal((PDF_DOCUMENTS.find(document => document.key === form.key) as { report?: string } | undefined)?.report, 'lisl', form.key);
     assert.equal(PDF_DOCUMENTS.find(document => document.key === form.key)?.title, form.label);
-    assert.deepEqual(PDF_MENU.filter(item => item.key === form.key).map(item => [item.label, item.report]), form.key === 'lisl-gu' ? [[form.label, 'lisl']] : []);
+    assert.deepEqual(PDF_MENU.filter(item => item.key === form.key).map(item => [item.label, item.report]), []);
   }
 });
 
