@@ -264,7 +264,7 @@ test('a menu item the profile may not open stays in the menu, marked no-rights; 
   assert.equal((await limited.as.request('/records/welders')).status, 403);
   const rights: MenuRights = { delivered: path => path !== '/welding/nothing' && true, canRecord: key => canResource(user, key), canReadReport: () => false };
   const weld = PILOT_MAP.weld, items = weld.groups.flatMap(group => group.items), byLabel = (label: string) => items.find(item => item.label === label)!;
-  assert.equal(pilotItemState(byLabel('Welders'), rights), 'no-rights'); assert.equal(pilotItemState(byLabel('Dashboard'), rights), 'open');
+  assert.equal(pilotItemState(byLabel('Welders'), rights), 'no-rights'); assert.equal(pilotItemState(weld.dashboard, rights), 'open');
   assert.equal(pilotItemState(byLabel('Welders'), { ...rights, delivered: () => false }), 'hidden', 'a page that is not delivered is not listed');
   assert.equal(pilotItemState(byLabel('ISO Overview'), rights), 'no-rights');
   assert.equal(pilotPageState(weld, '/welding/nothing', rights), 'unlisted'); assert.equal(pilotPageState(weld, pilotItemPath(byLabel('Welders'))!, rights), 'no-rights'); assert.equal(pilotPageState(weld, '/workspace/sites', rights), 'unlisted');
@@ -426,14 +426,14 @@ test('hosted: deleting an empty project site succeeds, a site with projects gets
 });
 
 // ----- w1-left-12 and the selector / no-rights texts ------------------------------------------------------------------------
-test('pilots say Logout and Change site; the selector no longer mentions profiles; Go to dashboard never leads to another no-rights page', () => {
+test('pilots say Logout and show the Dashboard link; the selector no longer mentions profiles; Go to dashboard never leads to another no-rights page', () => {
   const user = { id: 'u', name: 'Uma', email: 'uma@example.test', profileId: 'p', permissions: { general: 0, materials: 0, welding: 0, tools: 0, settings: 0 } } as User;
   const selector = renderToStaticMarkup(createElement(PilotSelector, { user, pilots: [], onOpen: () => undefined, onLogout: () => undefined, logo: '' }));
   assert.match(selector, />Logout</); assert.doesNotMatch(selector, /Sign out/);
   assert.match(selector, /Your account is not enabled for Weld Core or Material Core\. Ask your administrator/); assert.doesNotMatch(selector, /welding or materials access/);
   const source = (file: string) => readFileSync(join(process.cwd(), 'client', file), 'utf8');
   assert.match(source('shell-parts.tsx'), /user-menu-heading">Change site</);
-  assert.match(source('App.tsx'), /pilot \? 'Change site' : 'Change project'/); assert.match(source('App.tsx'), /pilot \? 'Logout' : 'Sign out'/);
+  assert.match(source('App.tsx'), /pilot \? <PilotDashboardLink/); assert.match(source('App.tsx'), /pilot \? 'Logout' : 'Sign out'/);
   const weld = PILOT_MAP.weld;
   const base: MenuRights = { delivered: () => true, canRecord: () => false, canReadReport: () => false, canArea: () => false };
   assert.equal(pilotHomePath(weld, base), null, 'nothing open: no button');

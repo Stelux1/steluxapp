@@ -592,8 +592,8 @@ test('page areas gate their page: the Weld dashboard (35), Export welds (81) and
   const weldA = (await json<{ user: User }>(await a.request('/bootstrap', { pilot: 'weld' }))).user, weldB = (await json<{ user: User }>(await b.request('/bootstrap', { pilot: 'weld' }))).user;
   assert.ok(weldB.capabilities?.['35']?.includes('show'), 'the page area survives into the bootstrap capabilities');
   assert.equal(weldA.capabilities?.['35'], undefined);
-  assert.equal(pilotItemState(item('weld', 'Dashboard'), rights(weldA)), 'no-rights', 'welds show without 35: no Dashboard');
-  assert.equal(pilotItemState(item('weld', 'Dashboard'), rights(weldB)), 'open');
+  assert.equal(pilotItemState(PILOT_MAP.weld.dashboard, rights(weldA)), 'no-rights', 'welds show without 35: no Dashboard');
+  assert.equal(pilotItemState(PILOT_MAP.weld.dashboard, rights(weldB)), 'open');
   assert.equal(pilotItemState(item('weld', 'Export Weld Data'), rights(weldA)), 'no-rights');
   assert.equal(pilotItemState(item('weld', 'Export Weld Data'), rights(weldB)), 'open');
   assert.equal(pilotItemState(item('weld', 'ISO Overview'), rights(weldA)), 'no-rights', 'Iso overview needs 92');
@@ -612,7 +612,7 @@ test('page areas gate their page: the Weld dashboard (35), Export welds (81) and
   const reader = f.account('Module reader', { profileId: f.profile('Module reader', { generalPermission: RO, materialsPermission: RO, weldingPermission: RO }) });
   const c = f.client(); await c.login(reader.email);
   const weldC = (await json<{ user: User }>(await c.request('/bootstrap', { pilot: 'weld' }))).user;
-  assert.equal(pilotItemState(item('weld', 'Dashboard'), rights(weldC)), 'open');
+  assert.equal(pilotItemState(PILOT_MAP.weld.dashboard, rights(weldC)), 'open');
   assert.equal(await status(await c.request('/mto/materials-list', { pilot: 'mto' })), 200);
 });
 

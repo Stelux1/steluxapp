@@ -178,7 +178,7 @@ export function IsometricWorkspace() {
   const [searchParams] = useSearchParams();
   const { rows, allRows, canRecord, canRun, canReadReport, hasFeature, isoCores } = useWorkspace(); const pilot = usePilot();
   const navigate = useNavigate(); const [phasing, setPhasing] = useState(false), [auditing, setAuditing] = useState(false), [attaching, setAttaching] = useState(false);
-  const [editor, setEditor] = useState(''), [editingSpool, setEditingSpool] = useState<Row | undefined>(), [selectedTab, setTab] = useState(pilot?.pilot.key === 'mto' ? 'mto' : 'welds'), [upload, setUpload] = useState('');
+  const [editor, setEditor] = useState(''), [editingSpool, setEditingSpool] = useState<Row | undefined>(), [selectedTab, setTab] = useState(pilot?.pilot.key === 'mto' ? searchParams.get('tab') === 'cut-list' ? 'cut-list' : 'mto' : 'welds'), [upload, setUpload] = useState('');
   const [archiving, setArchiving] = useState(false), [quantities, setQuantities] = useState(false), [listing, setListing] = useState<'spools' | 'documents' | ''>('');
   const iso = rows.isometrics?.find(row => row.id === isoId && !row._archived);
   if (!iso || !canRecord('isometrics')) return <EmptyState title="Isometric unavailable" description="Choose an isometric in the selected main project."/>;
@@ -257,7 +257,7 @@ export function IsometricWorkspace() {
         {tab === 'welds' && !pilot && (canReadReport('lisl') ? <DataLisl key={isoId} scopeIsoId={isoId} scopeProjectId={String(iso.projectId)} embedded/> : <EmptyState title="Weld register restricted" description="Your permission profile does not include the LISL register."/>)}
         {pilot && tab === 'mto' && <IsoMaterialsPanel key={isoId} iso={iso} onAttachments={() => setAttaching(true)} onAudit={() => setAuditing(true)} onPhase={() => setPhasing(true)}/>}
         {(['mto', 'calculation'] as const).filter(mode => !(pilot && mode === 'mto')).map(mode => tab === mode && <Suspense key={mode + isoId} fallback={<p role="status">Opening register…</p>}><PlanningRegister mode={mode} scopeIsoId={isoId} scopeProjectId={String(iso.projectId)}/></Suspense>)}
-        {tab === 'cut-list' && <Suspense key={`cut-list-${isoId}`} fallback={<p role="status">Opening cut list…</p>}><CutListPanel iso={iso}/></Suspense>}
+        {tab === 'cut-list' && <Suspense key={`cut-list-${isoId}`} fallback={<p role="status">Opening cut list…</p>}><CutListPanel iso={iso} initialRevisionId={searchParams.get('cutRevision') || ''}/></Suspense>}
         {tab === 'spools' && <section className="panel"><div className="panel-heading"><h2>Spools</h2>{canRecord('spools', 'insert') && <button className="btn primary" onClick={() => editSpool(undefined)}><Plus size={16}/>Add spool</button>}</div><SpoolsTable spools={spools} welds={welds} onEdit={editSpool}/></section>}
         {tab === 'documents' && <section className="panel iso-documents"><div className="panel-heading"><h2>Drawing documents</h2>{canRecord('isometrics', 'import', iso) && <button className="btn" onClick={() => setUpload('ISO')}><Upload size={15}/>Upload document</button>}</div><DrawingDocuments documents={documents}/></section>}
       </div>

@@ -157,10 +157,11 @@ test('the right "Edit completed cut lists": a box of its own in MTO Pilot; admin
 
 test('Sidebar → Cut List → Cut list standards: the catalog page, its element types and the hosted delivery', () => {
   const group = PILOT_MAP.mto.groups.find(item => item.title === 'Cut List')!;
-  assert.deepEqual([group.icon, group.items.map(item => [item.label, pilotItemPath(item)])], ['calculations', [['Cut list standards', '/materials/cut_fittings']]]);
+  assert.deepEqual([group.icon, group.items.map(item => [item.label, pilotItemPath(item)])], ['calculations', [['Cut list standards', '/materials/cut_fittings'], ['Data', '/materials/cut-list-data']]]);
   const titles = PILOT_MAP.mto.groups.map(item => item.title); assert.equal(titles.indexOf('Cut List'), titles.indexOf('Projects data') + 1);
   const hosted = availabilityFor(HOSTED_RELEASE_PROFILE)!;
   assert.ok(pageAvailable(hosted, '/mto/materials/cut_fittings', RESOURCES));
+  assert.ok(pageAvailable(hosted, '/mto/materials/cut-list-data', RESOURCES));
   assert.ok(!hosted.navigation.includes('cut_list_revisions') && hosted.resources.cut_list_revisions.includes('status'));
   assert.ok(!hosted.resources.cut_list_revisions.includes('snapshot') && !hosted.resources.cut_list_revisions.includes('standards'), 'the stored norms stay on the server');
   assert.ok(hosted.resources.cut_list.includes('revisionId') && hosted.resources.cut_list.includes('takeoffsFixed'));

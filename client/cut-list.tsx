@@ -10,27 +10,28 @@ import { REASON_REQUIRED, isCompleted, isoRevisions, revisionLabel, revisionLine
 import { canEditCompletedCutList } from '../shared/cut-list-rights.ts';
 import { useWorkspace, activeRows } from './context.tsx';
 import { api, apiUrl, formatDate, post } from './api.ts';
-import { EmptyState, Modal, TableScroll } from './components.tsx';
+import { EmptyState, Modal } from './components.tsx';
 import { ArchiveRecordDialog } from './archive-record.tsx';
 import { resourcePath } from './records.tsx';
 import { openPdfPreview } from './pdf-preview.ts';
 
 /** What a line row edits, as typed (numbers are parsed when the line is saved). */
-const TEXT_FIELDS = ['sheet', 'spoolId', 'dia', 'material', 'schedule'] as const;
+const TEXT_FIELDS = ['spoolId', 'dia', 'material', 'schedule'] as const;
 const NUMBER_FIELDS = ['totalLength', 'bevel', 'extraLength'] as const;
 const FIT_FIELDS = CUT_LIST_FITS.map(fitField);
+const EDITABLE_FITS = FIT_FIELDS.slice(0, 2);
 type Draft = Record<string, string>;
 const EDITED = [...TEXT_FIELDS, ...NUMBER_FIELDS, ...FIT_FIELDS];
 const text = (value: unknown) => value === null || value === undefined ? '' : String(value);
 const draftOf = (line: Row): Draft => Object.fromEntries(EDITED.map(name => [name, text(line[name])]));
-/** A new line repeats SHT, DIA, material, SCH / WT and bevel of the line above it, as the Excel sheet is filled in. */
-const newDraft = (previous?: Row): Draft => ({ ...Object.fromEntries(EDITED.map(name => [name, ''])), ...(previous ? Object.fromEntries(['sheet', 'dia', 'material', 'schedule', 'bevel'].map(name => [name, text(previous[name])])) : {}) });
+/** A new line repeats DIA, material, SCH / WT and bevel of the line above it, as the Excel sheet is filled in. */
+const newDraft = (previous?: Row): Draft => ({ ...Object.fromEntries(EDITED.map(name => [name, ''])), ...(previous ? Object.fromEntries(['dia', 'material', 'schedule', 'bevel'].map(name => [name, text(previous[name])])) : {}) });
 const changed = (draft: Draft, line?: Row) => line ? EDITED.some(name => draft[name] !== text(line[name])) : Boolean(draft.totalLength.trim());
-const payloadOf = (draft: Draft) => ({ ...Object.fromEntries([...TEXT_FIELDS, ...FIT_FIELDS].map(name => [name, draft[name].trim()])), ...Object.fromEntries(NUMBER_FIELDS.map(name => [name, parseLength(draft[name])])) });
+const payloadOf = (draft: Draft) => ({ ...Object.fromEntries([...TEXT_FIELDS, ...EDITABLE_FITS].map(name => [name, draft[name].trim()])), ...Object.fromEntries(NUMBER_FIELDS.map(name => [name, parseLength(draft[name])])) });
 const NEW = 'new';
 
 /** The column headings (the Excel sheet Calculation, ISO NAME being the isometric itself). */
-const HEADINGS = ['Line', 'SHT', 'SPOOL', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL LENGTH', 'BEVEL', 'EXTRA LENGTH', 'FIT 1', 'FIT 2', 'FIT 3', 'FIT 4', 'Take-off 1', 'Take-off 2', 'Take-off 3', 'Take-off 4', 'PASTUK LENGTH'];
+const HEADINGS = ['Line', 'SPOOL', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL LENGTH', 'BEVEL', 'EXTRA LENGTH', 'FIT 1', 'FIT 2', 'Take-off 1', 'Take-off 2', 'PASTUK LENGTH'];
 
 /**
  * MTO Pilot → isometric → Cut list: the calculation table of the client's cut list Excel, with print and Excel export, in
@@ -38,11 +39,11 @@ const HEADINGS = ['Line', 'SHT', 'SPOOL', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL 
  * the isometric's Attachments and locks it; Create New Revision starts the next one. A completed revision is read only,
  * except for administrators and accounts with "Edit completed cut lists", who correct it with a reason.
  */
-export function CutListPanel({ iso }: { iso: Row }) {
+export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initialRevisionId?: string }) {
   const { rows, user, canRecord, canReadReport, refresh, notify } = useWorkspace();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}), [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(''), [deleting, setDeleting] = useState<Row | null>(null), [printing, setPrinting] = useState(false);
-  const [chosen, setChosen] = useState(''), [dialog, setDialog] = useState<'' | 'complete' | 'revision' | 'history'>(''), [amending, setAmending] = useState(false), [reason, setReason] = useState('');
+  const [chosen, setChosen] = useState(initialRevisionId), [dialog, setDialog] = useState<'' | 'complete' | 'revision' | 'history'>(''), [amending, setAmending] = useState(false), [reason, setReason] = useState('');
   const table = useRef<HTMLTableElement>(null);
   const revisions = useMemo(() => isoRevisions(rows.cut_list_revisions, iso.id), [rows, iso.id]);
   const current = revisions.at(-1), selected = revisions.find(row => row.id === chosen) ?? current, selectedId = String(selected?.id ?? '');
@@ -93,7 +94,11 @@ export function CutListPanel({ iso }: { iso: Row }) {
   const all = [...entries, ...(canAdd ? [{ id: NEW, line: undefined, editable: true }] : [])];
   const lengthOf = (draft: Draft, line?: Row) => {
     // Unchanged fittings of a line with fixed take-offs keep the stored values; anything else reads the catalog as it is now.
-    const takeoffs = FIT_FIELDS.map((name, slot) => !draft[name] ? 0 : line?.takeoffsFixed === true && line[name] === draft[name] ? Number(line[takeoffField(slot + 1)] ?? 0) : Number(fittings.get(draft[name])?.takeoff ?? 0));
+    const takeoffs = FIT_FIELDS.map((name, slot) => {
+      if (!draft[name]) return 0;
+      const stored = line?.[name] === draft[name] ? Number(line?.[takeoffField(slot + 1)] ?? 0) : 0;
+      return line?.takeoffsFixed === true && line[name] === draft[name] ? stored : Number(fittings.get(draft[name])?.takeoff ?? stored);
+    });
     if (!draft.totalLength.trim()) return { takeoffs, length: line && !isCalculationLine(line) && !changed(draft, line) ? lineLengths(line, fittings).length : null };
     const numbers = Object.fromEntries(NUMBER_FIELDS.map(name => [name, parseLength(draft[name])]));
     if (NUMBER_FIELDS.some(name => typeof numbers[name] === 'string')) return { takeoffs, length: null };
@@ -105,7 +110,7 @@ export function CutListPanel({ iso }: { iso: Row }) {
   const files = activeRows(rows, 'attachments').filter(row => row.entityType === 'isometrics' && row.entityId === iso.id && String(row.documentType).startsWith(`Cut list Rev ${label.slice(5)}`)).sort((a, b) => a._createdAt.localeCompare(b._createdAt));
 
   return <section className="panel cut-list-panel" aria-label="Cut list">
-    <div className="panel-heading"><div><h2>Cut list</h2><p className="cut-list-formula">PASTUK LENGTH = total length + extra length − 2 × bevel − take-offs of FIT 1–4.{writable ? ' Enter saves the line; Esc undoes its changes.' : ''}</p></div>
+    <div className="panel-heading"><div><h2>Cut list</h2><p className="cut-list-formula">PASTUK LENGTH = total length + extra length − 2 × bevel − fitting take-offs.{writable ? ' Enter saves the line; Esc undoes its changes.' : ''}</p></div>
       <div className="heading-actions">
         {canRecord('cut_fittings') && <Link className="btn" to={resourcePath('cut_fittings')}><Wrench size={15}/>Cut list standards</Link>}
         {canReadReport('cut-list', 'export') && <a className="btn" href={apiUrl(`/cut-list/export?isoId=${encodeURIComponent(iso.id)}${selectedId ? `&revisionId=${encodeURIComponent(selectedId)}` : ''}`)}><Download size={15}/>Excel</a>}
@@ -137,9 +142,9 @@ export function CutListPanel({ iso }: { iso: Row }) {
     {completed && !amending && <p className="cut-list-locked"><Lock size={13}/>{label} is completed: its data, take-offs and lengths are fixed and no longer follow changes of the Cut list standards.{isCurrent ? ' Create a new revision to change the cut list.' : ''}</p>}
     {completed && amending && <div className="cut-list-amend"><label htmlFor="cut-list-reason">Reason for the correction (logged with every change)</label><input id="cut-list-reason" value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder="Why does the completed cut list change?"/></div>}
     {files.length > 1 && <p className="cut-list-documents">Documents of {label}: {files.map((item, index) => <a key={item.id} className="text-link" href={apiUrl(`/files/${item.id}`)} target="_blank" rel="noreferrer">{index ? `amendment ${index}` : 'completed'} ({formatDate(item._createdAt)})</a>)}</p>}
-    <TableScroll><table ref={table} className="data-table cut-list-table">
-      <thead><tr>{HEADINGS.map(heading => <th key={heading} scope="col" className={/LENGTH|BEVEL|Take-off/.test(heading) ? 'number-cell' : undefined}>{heading}</th>)}<th><span className="sr-only">Actions</span></th></tr></thead>
-      <tbody>{all.map(({ id, line, editable }, index) => {
+    <div className="cut-list-table-area"><table ref={table} className="data-table cut-list-table cut-list-editor-table" aria-label="Cut list lines" role="table">
+      <thead role="rowgroup"><tr role="row">{HEADINGS.map(heading => <th key={heading} scope="col" role="columnheader" className={/LENGTH|BEVEL|Take-off/.test(heading) ? 'number-cell' : undefined}>{heading}</th>)}<th scope="col" role="columnheader"><span className="sr-only">Actions</span></th></tr></thead>
+      <tbody role="rowgroup">{all.map(({ id, line, editable }, index) => {
         const draft = draftFor(id, line), dirty = changed(draft, line), { takeoffs, length } = lengthOf(draft, line);
         const cell = (column: string) => ({ 'data-cell': `${index}-${column}`, disabled: !editable || saving === id, onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
           if (event.defaultPrevented) return;
@@ -149,22 +154,26 @@ export function CutListPanel({ iso }: { iso: Row }) {
         const input = (name: string, label: string, options: { numeric?: boolean; list?: string } = {}) => <input {...cell(name)} aria-label={`${label}, line ${line ? text(line.name) : 'new'}`} value={draft[name]} inputMode={options.numeric ? 'decimal' : undefined} list={options.list} onChange={event => setField(id, line, name, event.target.value)}/>;
         const leave = (event: FocusEvent<HTMLTableRowElement>) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null) && dirty) void save(id, line); };
         const legacy = line && !isCalculationLine(line) && !draft.totalLength.trim();
-        return [<tr key={id} className={[dirty ? 'cut-line-dirty' : '', id === NEW ? 'cut-line-new' : '', errors[id] ? 'cut-line-invalid' : ''].join(' ')} onBlur={leave} aria-busy={saving === id}>
-          <td className="cut-line-number">{line ? text(line.name) : <span className="muted">New</span>}</td>
-          <td>{input('sheet', 'SHT')}</td>
-          <td><select {...cell('spoolId')} aria-label={`Spool, line ${line ? text(line.name) : 'new'}`} value={draft.spoolId} onChange={event => setField(id, line, 'spoolId', event.target.value)}><option value="">—</option>{spools.map(spool => <option key={spool.id} value={spool.id}>{String(spool.name)}</option>)}{draft.spoolId && !spools.some(spool => spool.id === draft.spoolId) && <option value={draft.spoolId}>{spoolName(draft.spoolId) || 'Unavailable spool'}</option>}</select></td>
-          <td>{input('dia', 'DIA', { list: 'cut-list-diameters' })}</td>
-          <td>{input('material', 'Material')}</td>
-          <td>{input('schedule', 'SCH / WT')}</td>
-          {NUMBER_FIELDS.map(name => <td key={name} className="number-cell">{input(name, name === 'totalLength' ? 'Total length' : name === 'bevel' ? 'Bevel' : 'Extra length', { numeric: true })}</td>)}
-          {FIT_FIELDS.map((name, slot) => <td key={name} className="fit-cell"><FittingSelect {...cell(name)} label={`Fit ${slot + 1}, line ${line ? text(line.name) : 'new'}`} value={draft[name]} fittings={fittingRows} byId={fittings} dia={draft.dia} onChange={value => setField(id, line, name, value)}/></td>)}
-          {takeoffs.map((takeoff, slot) => <td key={slot} className="number-cell takeoff-cell">{draft[FIT_FIELDS[slot]] ? formatLength(takeoff) : '—'}</td>)}
-          <td className={`number-cell cut-length${length !== null && length <= 0 ? ' negative' : ''}`}>{length === null ? '—' : formatLength(length)}{legacy && Number(line.quantity) > 1 && <small> × {String(line.quantity)}</small>}</td>
-          <td className="actions-cell">{line && editable && canRecord('cut_list', 'delete', line) && <button type="button" className="icon-btn" aria-label={`Delete cut list line ${text(line.name)}`} onClick={() => setDeleting(line)}><Trash2 size={15}/></button>}</td>
+        const legacyTakeoff = takeoffs.slice(EDITABLE_FITS.length).reduce((sum, takeoff) => sum + takeoff, 0);
+        const hasLegacyFits = FIT_FIELDS.slice(EDITABLE_FITS.length).some(name => draft[name]);
+        return [<tr key={id} role="row" className={[dirty ? 'cut-line-dirty' : '', id === NEW ? 'cut-line-new' : '', errors[id] ? 'cut-line-invalid' : ''].join(' ')} onBlur={leave} aria-busy={saving === id}>
+          <td role="cell" data-label="Line" className="cut-line-number">{line ? text(line.name) : <span className="muted">New</span>}</td>
+          <td role="cell" data-label="Spool"><select {...cell('spoolId')} aria-label={`Spool, line ${line ? text(line.name) : 'new'}`} value={draft.spoolId} onChange={event => setField(id, line, 'spoolId', event.target.value)}><option value="">—</option>{spools.map(spool => <option key={spool.id} value={spool.id}>{String(spool.name)}</option>)}{draft.spoolId && !spools.some(spool => spool.id === draft.spoolId) && <option value={draft.spoolId}>{spoolName(draft.spoolId) || 'Unavailable spool'}</option>}</select></td>
+          <td role="cell" data-label="DIA">{input('dia', 'DIA', { list: 'cut-list-diameters' })}</td>
+          <td role="cell" data-label="Material">{input('material', 'Material')}</td>
+          <td role="cell" data-label="SCH / WT">{input('schedule', 'SCH / WT')}</td>
+          {NUMBER_FIELDS.map((name, index) => {
+            const label = ['Total length', 'Bevel', 'Extra length'][index];
+            return <td key={name} role="cell" data-label={label} className="number-cell">{input(name, label, { numeric: true })}</td>;
+          })}
+          {EDITABLE_FITS.map((name, slot) => <td key={name} role="cell" data-label={`Fit ${slot + 1}`} className="fit-cell"><FittingSelect {...cell(name)} label={`Fit ${slot + 1}, line ${line ? text(line.name) : 'new'}`} value={draft[name]} fittings={fittingRows} byId={fittings} dia={draft.dia} onChange={value => setField(id, line, name, value)}/></td>)}
+          {takeoffs.slice(0, EDITABLE_FITS.length).map((takeoff, slot) => <td key={slot} role="cell" data-label={`Take-off ${slot + 1}`} className="number-cell takeoff-cell">{draft[FIT_FIELDS[slot]] ? formatLength(takeoff) : '—'}</td>)}
+          <td role="cell" data-label="Pastuk length" className={`number-cell cut-length${length !== null && length <= 0 ? ' negative' : ''}`}>{length === null ? '—' : formatLength(length)}{legacy && Number(line.quantity) > 1 && <small> × {String(line.quantity)}</small>}{hasLegacyFits && <small className="legacy-takeoff">Earlier take-offs · {formatLength(legacyTakeoff)} mm</small>}</td>
+          <td role="cell" className="actions-cell">{line && editable && canRecord('cut_list', 'delete', line) && <button type="button" className="icon-btn" aria-label={`Delete cut list line ${text(line.name)}`} onClick={() => setDeleting(line)}><Trash2 size={15}/></button>}</td>
         </tr>, errors[id] && <tr key={`${id}-error`} className="cut-line-error"><td colSpan={HEADINGS.length + 1} role="alert">{errors[id]}</td></tr>];
       })}</tbody>
       {lines.length > 0 && <tfoot><tr><td colSpan={HEADINGS.length - 1}>{lines.length} {lines.length === 1 ? 'line' : 'lines'} · total cut length</td><td className="number-cell cut-length">{formatLength(total)}</td><td/></tr></tfoot>}
-    </table></TableScroll>
+    </table></div>
     <datalist id="cut-list-diameters">{CUT_LIST_DIAMETERS.map(dia => <option key={dia} value={dia}/>)}</datalist>
     {!lines.length && !canAdd && <EmptyState title="No cut list lines" description={selected?.source === 'New' ? `${label} is a new cut list without lines.` : 'This isometric has no cut list yet.'}/>}
     {deleting && (completed ? <AmendDeleteDialog revision={selected!} line={deleting} reason={reason} onClose={() => setDeleting(null)}/> : <ArchiveRecordDialog resourceKey="cut_list" record={deleting} onClose={() => setDeleting(null)}/>)}
@@ -263,7 +272,7 @@ function CutListPrint({ iso, project, projectNo, createdBy, revision, date, line
     <h1>Cut List</h1>
     <dl><div><dt>Project:</dt><dd>{project}</dd></div><div><dt>Created by:</dt><dd>{createdBy}</dd></div><div><dt>Project no:</dt><dd>{projectNo}</dd></div><div><dt>Date:</dt><dd>{(Number.isNaN(date.getTime()) ? new Date() : date).toLocaleDateString('en-GB')}</dd></div><div><dt>Revision:</dt><dd>{revision}</dd></div></dl>
     <table><thead><tr>{CUT_LIST_PRINT_COLUMNS.map(column => <th key={column}>{column}</th>)}</tr></thead>
-      <tbody>{lines.map((cells, index) => <tr key={index}>{cells.map((value, column) => <td key={column} className={column === 5 || column === 6 ? 'number' : undefined}>{column === 5 && typeof value === 'number' ? formatLength(value) : String(value)}</td>)}</tr>)}</tbody></table>
+      <tbody>{lines.map((cells, index) => <tr key={index}>{cells.map((value, column) => <td key={column} className={column === 4 || column === 5 ? 'number' : undefined}>{column === 4 && typeof value === 'number' ? formatLength(value) : String(value)}</td>)}</tr>)}</tbody></table>
     <p className="cut-list-print-iso">{String(iso.isoNo ?? '')}</p>
   </div>;
 }

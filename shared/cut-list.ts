@@ -8,6 +8,7 @@
  */
 import type { Row } from './types.ts';
 
+export const CUT_LIST_DATA_PATH = '/materials/cut-list-data';
 export const CUT_LIST_FITS = [1, 2, 3, 4] as const;
 export const fitField = (slot: number) => `fit${slot}Id`;
 export const takeoffField = (slot: number) => `takeoff${slot}`;
@@ -146,11 +147,11 @@ export function fittingMatches(fitting: Row, query: string) {
 }
 
 /** Columns of the printed cut list (the Excel sheet Print). Heat No and QC are filled in by hand on the paper. */
-export const CUT_LIST_PRINT_COLUMNS = ['ISO NAME', 'SHT', 'SPOOL', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC'] as const;
+export const CUT_LIST_PRINT_COLUMNS = ['ISO NAME', 'SPOOL', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC'] as const;
 /** The cells of one printed line (lengths with 2 decimals as the Excel shows them). */
 export function printCells(line: Row, isoNo: string, spool: string, length: number) {
   const value = (name: string) => String(line[name] ?? '');
   const bevel = line.bevel === null || line.bevel === undefined || line.bevel === '' ? '' : Number(line.bevel);
-  return [isoNo, value('sheet'), spool, value('dia'), value('schedule'), roundLength(length), bevel, value('material'), '', ''];
+  return [isoNo, spool, value('dia'), value('schedule'), roundLength(length), bevel, value('material'), '', ''];
 }
 export const formatLength = (value: number | null) => value === null || !Number.isFinite(value) ? '' : value.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

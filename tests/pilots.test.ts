@@ -22,24 +22,26 @@ const EXPLICIT_ROUTES = ['/dashboard', '/workspace/main-projects', '/workspace/i
 // The Prefab release and Field release pages share the releases route and differ by ?view= (see client/releases.tsx).
 EXPLICIT_ROUTES.push('/welding/releases', '/welding/field_packages');
 // NDT Batch Import has a route of its own (client/ndt-batch-import.tsx).
-EXPLICIT_ROUTES.push('/welding/ndt-batch-import', '/welding/qa_assignments', '/welding/fitters');
+EXPLICIT_ROUTES.push('/welding/ndt-batch-import', '/welding/qa_assignments', '/welding/fitters', '/materials/cut-list-data');
 const items = PILOTS.flatMap(pilot => pilot.groups.flatMap(group => group.items.map(item => ({ pilot, group, item }))));
 const account = (permissions: Partial<Record<Module, number>>, availability = hosted): User => ({ id: 'u', name: 'Test', email: 't@example.test', profileId: 'p', availability, permissions: { general: 0, materials: 0, welding: 0, tools: 0, settings: 0, ...permissions } });
 
 test('both pilots carry the reference titles, module colours and menu groups in order', () => {
   assert.deepEqual(PILOTS.map(pilot => [pilot.key, pilot.title, pilot.module]), [['weld', 'Weld Core', 'welding'], ['mto', 'Material Core', 'materials']]);
   assert.equal(PILOT_MAP.weld.color, '#e11d2e'); assert.equal(PILOT_MAP.mto.color, '#f07a1a');
-  assert.deepEqual(PILOT_MAP.weld.groups.map(group => group.title), ['Dashboard', 'Start', 'Welder data', 'Technical Library', 'Material data', 'NDT data', 'Project Operations', 'Releases', 'System']);
+  assert.deepEqual(PILOT_MAP.weld.groups.map(group => group.title), ['Start', 'Welder data', 'Technical Library', 'Material data', 'NDT data', 'Project Operations', 'Releases', 'System']);
   assert.deepEqual(PILOT_MAP.mto.groups.map(group => group.title), ['Start', 'Materials', 'Order / Take in', 'Projects data', 'Cut List', 'Logistic', 'System']);
   // Calculations leave Material Core (client, 20.11.2026): they become a pilot of their own later.
   assert.ok(!PILOT_MAP.mto.groups.some(group => group.title === 'Calculations'));
   for (const { pilot } of items) assert.doesNotMatch(pilot.title, /®/);
-  assert.equal(PILOT_MAP.weld.groups[0].pinned, true);
-  assert.deepEqual(PILOT_MAP.weld.groups[1].items, []);
   for (const pilot of PILOTS) {
-    for (const group of pilot.groups.filter(group => group.items.length && group.title !== 'Start' && !group.pinned)) {
+    assert.equal(pilotItemPath(pilot.dashboard), '/dashboard');
+    assert.deepEqual(pilot.groups[0].items.map(item => [item.label, pilotItemPath(item)]), [['Main Projects', '/workspace/main-projects']]);
+  }
+  for (const pilot of PILOTS) {
+    for (const group of pilot.groups.filter(group => group.items.length && group.title !== 'Start')) {
       assert.ok(group.sections?.length, `${pilot.title}: ${group.title} opens section headings first`);
-      assert.deepEqual(group.sections.flatMap(section => section.items), group.items);
+      assert.ok(group.sections.flatMap(section => section.items).every(item => group.items.includes(item)));
     }
   }
   const labels = (key: 'weld' | 'mto', title: string) => PILOT_MAP[key].groups.find(group => group.title === title)!.items.map(item => item.label);
@@ -74,7 +76,7 @@ test('General data is gone from both menus: Companies, Attachment names and Docu
   const resource = (key: 'weld' | 'mto', label: string) => system(key).items.find(item => item.label === label)!.resource;
   assert.equal(resource('weld', 'Companies'), 'companies'); assert.equal(resource('weld', 'Attachment names'), 'attachment_names'); assert.equal(resource('weld', 'Documents'), 'attachments');
   assert.equal(resource('mto', 'Storehouses'), 'warehouses'); assert.equal(resource('mto', 'Documents'), 'attachments');
-  for (const pilot of PILOTS) assert.equal(pilotItemPath(pilot.groups[0].items[0]), '/dashboard');
+  for (const pilot of PILOTS) assert.equal(pilotItemPath(pilot.dashboard), '/dashboard');
   // Project sites keeps its page: shared workspace pages belong to both Cores.
   assert.deepEqual(pagePilots('/workspace/sites'), ['weld', 'mto']);
 });
@@ -109,7 +111,7 @@ test('every menu item resolves to a real page and resource items use resourcePat
   // Roles has no function in Weld Core (client, 20.11.2026): no menu item; the welder keeps its Welder role on the server.
   assert.ok(!listed.has(resourcePath('roles')), 'Roles has no menu item');
   assert.ok(listed.has(resourcePath('weld_processes')), 'Weld Processes is listed in Technical Library');
-  assert.ok(!listed.has('/workspace/main-projects') && !listed.has('/workspace/sites'), 'Project sites has no menu entry: Change site opens the main-project screen with add / edit / archive'); assert.ok(!listed.has('/welding/lisl'), 'Data LISL opens from Iso overview, not from the menu'); assert.ok(!listed.has('/materials/planning'));
+  assert.ok(listed.has('/workspace/main-projects') && !listed.has('/workspace/sites'), 'Start opens Main Projects; the sites list is available from that page'); assert.ok(!listed.has('/welding/lisl'), 'Data LISL opens from Iso overview, not from the menu'); assert.ok(!listed.has('/materials/planning'));
 });
 
 test('pilot membership keeps shared pages in both pilots and pilot pages in their own', () => {

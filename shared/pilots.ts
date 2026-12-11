@@ -1,3 +1,4 @@
+import { CUT_LIST_DATA_PATH } from './cut-list.ts';
 import { RESOURCE_MAP } from './resources.ts';
 import { PILOT_KEYS, splitPilotPath, type PilotKey } from './release.ts';
 import type { Module, User } from './types.ts';
@@ -25,17 +26,17 @@ export interface PilotItem {
 }
 /** Icon of a menu group, drawn by the client (`client/pilot.tsx`); it stands for the group when the menu is collapsed to icons. */
 export type PilotGroupIcon = 'start' | 'welders' | 'weld' | 'material' | 'ndt' | 'welding' | 'releases' | 'materials' | 'orders' | 'projects' | 'logistics' | 'calculations' | 'system';
-export interface PilotGroup { title: string; icon: PilotGroupIcon; items: PilotItem[]; sections?: { title: string; items: PilotItem[] }[]; pinned?: boolean; }
-export interface Pilot { key: PilotKey; title: string; module: Module; color: string; description: string; groups: PilotGroup[]; }
+export interface PilotGroup { title: string; icon: PilotGroupIcon; items: PilotItem[]; sections?: { title: string; items: PilotItem[] }[]; }
+export interface Pilot { key: PilotKey; title: string; module: Module; color: string; description: string; dashboard: PilotItem; groups: PilotGroup[]; }
 
 const r = (label: string, resource: string): PilotItem => ({ label, resource });
 const p = (label: string, path: string, need: Pick<PilotItem, 'resources' | 'reports' | 'area'> = {}): PilotItem => ({ label, path, ...need });
-/**
- * Project sites (the main projects) have no menu entry any more (client 25.11.2026: it duplicates "Change site"): the sidebar's
- * main-project card leads to the same add / edit / archive screen. The page `/workspace/sites` stays a shared workspace page.
- */
 const PASSWORD: PilotItem = { label: 'Change password', action: 'password' };
 const DASHBOARD = p('Dashboard', '/dashboard');
+const MAIN_PROJECTS = p('Main Projects', '/workspace/main-projects', { resources: ['sites'] });
+const START: PilotGroup = { title: 'Start', icon: 'start', items: [MAIN_PROJECTS] };
+const CUT_LIST_STANDARDS = r('Cut list standards', 'cut_fittings');
+const CUT_LIST_DATA = p('Data', CUT_LIST_DATA_PATH, { resources: ['cut_list', 'isometrics', 'projects'], reports: ['cut-list'] });
 /** Iso overview: every isometric of every sub-project of the current main project, with filters and mass edit. */
 export const ISO_OVERVIEW_PATH = '/workspace/iso-overview';
 const ISO_OVERVIEW = p('ISO Overview', ISO_OVERVIEW_PATH, { resources: ['sites', 'projects', 'isometrics'] });
@@ -56,9 +57,8 @@ const grouped = (title: string, icon: PilotGroupIcon, ...sections: NonNullable<P
 
 /** Core menus in display order, with related pages collected under manually opened sections. */
 export const PILOTS: Pilot[] = [
-  { key: 'weld', title: 'Weld Core', module: 'welding', color: WELD_CORE_COLOR, description: 'Welds, inspections and releases for every isometric.', groups: [
-    { title: 'Dashboard', icon: 'start', items: [WELD_DASHBOARD], pinned: true },
-    { title: 'Start', icon: 'start', items: [] },
+  { key: 'weld', title: 'Weld Core', module: 'welding', color: WELD_CORE_COLOR, description: 'Welds, inspections and releases for every isometric.', dashboard: WELD_DASHBOARD, groups: [
+    START,
     grouped('Welder data', 'welders',
       section('Personnel & Certificates', r('Welders', 'welders'), p('Fitters', FITTERS_PATH, { resources: ['welders'] }), r('Certificates', 'certificate_types'))),
     grouped('Technical Library', 'weld',
@@ -84,8 +84,8 @@ export const PILOTS: Pilot[] = [
       section('Company Records', r('Company data', 'company_data'), r('Companies', 'companies')),
       section('Document Setup', r('Attachment names', 'attachment_names'), r('Documents', 'attachments'))),
   ] },
-  { key: 'mto', title: 'Material Core', module: 'materials', color: MATERIAL_CORE_COLOR, description: 'Material take-off, ordering, stock and logistics.', groups: [
-    { title: 'Start', icon: 'start', items: [DASHBOARD] },
+  { key: 'mto', title: 'Material Core', module: 'materials', color: MATERIAL_CORE_COLOR, description: 'Material take-off, ordering, stock and logistics.', dashboard: DASHBOARD, groups: [
+    START,
     grouped('Materials', 'materials',
       section('Material Catalog', r('Material database', 'materials'), r('Material part', 'material_parts'), r('Type of material', 'material_types'), r('UOMs', 'uoms')),
       section('Spools & Phases', r('Spools', 'spool_names'), r('Operation Phases', 'operation_phases')),
@@ -97,7 +97,7 @@ export const PILOTS: Pilot[] = [
     grouped('Projects data', 'projects',
       section('Project Execution', r('Sub-projects', 'projects'), p('Isometric execution', '/materials/iso-execution', { resources: ['iso_materials', 'stock', 'reservations'] }), r('Pick List archive', 'picklists')),
       section('Drawings', ISO_OVERVIEW)),
-    grouped('Cut List', 'calculations', section('Standards', r('Cut list standards', 'cut_fittings'))),
+    { title: 'Cut List', icon: 'calculations', items: [CUT_LIST_STANDARDS, CUT_LIST_DATA], sections: [section('Standards', CUT_LIST_STANDARDS)] },
     grouped('Logistic', 'logistics',
       section('Services & Requests', r('Service companies', 'service_companies'), p('Service request', '/materials/service-spools', { resources: ['spools', 'service_requests'] }), p('Service req. - Materials', '/materials/service-materials', { resources: ['iso_materials', 'service_requests'] }), r('Request archive', 'service_requests')),
       section('Laydown', r('Laydown areas', 'laydowns'), r('Laydown materials', 'material_laydowns'))),
@@ -172,7 +172,7 @@ export function pilotItemState(item: PilotItem, rights: MenuRights): MenuItemSta
 }
 /** The state of the page at `pathname` in a pilot: that of its menu items (open when any item opens it), or `unlisted` for a page without a menu item. */
 export function pilotPageState(pilot: Pilot, pathname: string, rights: MenuRights): MenuItemState | 'unlisted' {
-  const states = pilot.groups.flatMap(group => group.items).filter(item => { const to = pilotItemPath(item); return !item.action && to !== undefined && pathOnly(to) === pathOnly(pathname); }).map(item => pilotItemState(item, rights));
+  const states = [pilot.dashboard, ...pilot.groups.flatMap(group => group.items)].filter(item => { const to = pilotItemPath(item); return !item.action && to !== undefined && pathOnly(to) === pathOnly(pathname); }).map(item => pilotItemState(item, rights));
   return states.includes('open') ? 'open' : states.includes('no-rights') ? 'no-rights' : 'unlisted';
 }
 export const NO_RIGHTS_TEXT = 'You do not have rights to open this page.';

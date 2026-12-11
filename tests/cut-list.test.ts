@@ -160,18 +160,18 @@ test('hosted cut list: lines over HTTP, the Print export of the isometric, and t
   const password = 'Cut-List-Test-Password';
   assert.equal((await request('/auth/setup', 'POST', { name: 'Cut list admin', email: 'cut@example.test', password })).status, 201);
   const elbow = fittingId(store, 'e45-1in-');
-  let response = await request('/records/cut_list', 'POST', { isoId: 'iso-1', sheet: '1', spoolId: 'spool-1', dia: '1"', material: 'A106B', schedule: 'STD', totalLength: 1000, bevel: 2, fit1Id: elbow, fit2Id: elbow, lengthMm: 1 });
+  let response = await request('/records/cut_list', 'POST', { isoId: 'iso-1', sheet: '1', spoolId: 'spool-1', dia: '1"', material: 'A106B', schedule: 'STD', totalLength: 1000, bevel: 2, fit1Id: elbow, fit2Id: elbow, fit3Id: elbow, lengthMm: 1 });
   assert.equal(response.status, 201); const created = (await response.json()).record;
-  assert.deepEqual([created.name, created.lengthMm, created.takeoff1], ['1', 951.54, 22.23]);
+  assert.deepEqual([created.name, created.lengthMm, created.takeoff1], ['1', 929.31, 22.23]);
   response = await request(`/records/cut_list/${created.id}`, 'PUT', { extraLength: 100, _version: created._version });
-  assert.equal(response.status, 200); assert.equal((await response.json()).record.lengthMm, 1051.54);
+  assert.equal(response.status, 200); assert.equal((await response.json()).record.lengthMm, 1029.31);
   response = await request('/cut-list/export?isoId=iso-1'); assert.equal(response.status, 200);
   const workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(await response.arrayBuffer());
   const sheet = workbook.worksheets[0], iso = store.get('isometrics', 'iso-1'), project = store.get('projects', iso.projectId);
   assert.equal(sheet.getCell('A1').value, 'Cut List');
   assert.deepEqual([sheet.getCell('A3').value, sheet.getCell('B3').value, sheet.getCell('A4').value, sheet.getCell('B4').value, sheet.getCell('G3').value, sheet.getCell('H3').value, sheet.getCell('G4').value], ['Project:', store.get('sites', project.siteId).name, 'Project no:', project.internnumber, 'Created by:', 'Cut list admin', 'Date:']);
-  assert.deepEqual((sheet.getRow(7).values as unknown[]).slice(1), ['ISO NAME', 'SHT', 'SPOOL', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC']);
-  assert.deepEqual((sheet.getRow(8).values as unknown[]).slice(1, 9), [iso.isoNo, '1', store.get('spools', 'spool-1').name, '1"', 'STD', 1051.54, 2, 'A106B']);
+  assert.deepEqual((sheet.getRow(7).values as unknown[]).slice(1), ['ISO NAME', 'SPOOL', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC']);
+  assert.deepEqual((sheet.getRow(8).values as unknown[]).slice(1, 8), [iso.isoNo, store.get('spools', 'spool-1').name, '1"', 'STD', 1029.31, 2, 'A106B']);
   assert.equal((await request('/cut-list/export?isoId=missing')).status, 404);
   // The fitting catalog is maintained by the client: an administrator adds a fitting.
   assert.equal((await request('/records/cut_fittings', 'POST', { code: 'CUSTOM-1', description: 'Special bend', diameter: '4"', takeoff: 12.5 })).status, 201);

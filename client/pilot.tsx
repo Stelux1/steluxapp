@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { BrowserRouter, Link, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight, BadgeCheck, Check, Boxes, Calculator, ChevronDown, ClipboardList, Flame, FolderKanban, HardHat, Layers3, LayoutDashboard, LayoutGrid, Loader2, LogOut, Package, ScanLine, ScanSearch, Settings2, ShieldAlert, ShoppingCart, Truck, Users, Wrench } from 'lucide-react';
 import { COMING_CORES, NO_RIGHTS_TEXT, coreFanItems, PILOTS, PILOT_MAP, allowedPilots, legacyPilotPath, pagePilots, pilotItemPath, pilotItemState, pilotPageState, splitPilotPath, type MenuRights, type Pilot, type PilotGroupIcon, type PilotItem, type PilotKey, type ComingCore, type CoreFanItem } from '../shared/pilots.ts';
 import { pageAvailable } from '../shared/release.ts';
@@ -147,6 +147,20 @@ export function PilotNoRights() {
   const home = state && workspace ? pilotHomePath(state.pilot, { delivered: path => pageAvailable(workspace.user.availability, path, RESOURCES), canRecord: workspace.canRecord, canReadReport: workspace.canReadReport, canArea: workspace.canArea }) : { path: '/dashboard', label: 'Go to dashboard' };
   return <div className="page pilot-no-access pilot-no-rights" role="alert"><span className="pilot-no-access-icon"><ShieldAlert size={22}/></span><EmptyState title={NO_RIGHTS_TEXT} description="Ask an administrator to add the right to your permission profile." action={home ? <Link className="btn" to={home.path}>{home.label}</Link> : undefined}/></div>;
 }
+export function PilotDashboardLink() {
+  const state = usePilot()!;
+  const { user, canRecord, canReadReport, canArea } = useWorkspace();
+  const item = state.pilot.dashboard;
+  const rights = { delivered: (path: string) => pageAvailable(user.availability, path, RESOURCES), canRecord, canReadReport, canArea };
+  const access = pilotItemState(item, rights);
+  if (!state.entered || access === 'hidden') return null;
+  return <NavLink end to={pilotItemPath(item)!}
+    className={({ isActive }) => `nav-item pilot-dashboard-link${isActive ? ' active' : ''}${access === 'no-rights' ? ' no-rights' : ''}`}
+    title={access === 'no-rights' ? NO_RIGHTS_TEXT : item.label} aria-label={item.label} aria-disabled={access === 'no-rights' || undefined}>
+    <LayoutDashboard size={18}/><span className="nav-text">{item.label}</span>
+  </NavLink>;
+}
+
 const queryOf = (path: string) => path.includes('?') ? path.slice(path.indexOf('?')) : '';
 
 /**
@@ -154,7 +168,7 @@ const queryOf = (path: string) => path.includes('?') ? path.slice(path.indexOf('
  * `collapsed`: the menu is reduced to one icon per group; a group opens as a panel beside the icons.
  */
 export function PilotNavigation({ onPassword, collapsed = false }: { onPassword: () => void; collapsed?: boolean }) {
-  const state = usePilot()!; const { user, canRecord, canReadReport, canArea } = useWorkspace(); const location = useLocation();
+  const state = usePilot()!; const { user, canRecord, canReadReport, canArea, projectScopeEnabled, siteId } = useWorkspace(); const location = useLocation();
   // Collapsed menu: the group whose panel is open, and where the panel starts (the top of its icon).
   const [panel, setPanel] = useState<{ title: string; top: number } | null>(null);
   const panelGroup = useRef<HTMLDivElement>(null), panelBox = useRef<HTMLDivElement>(null), panelButton = useRef<HTMLButtonElement | null>(null);
@@ -187,7 +201,7 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
   // Page areas (the Weld dashboard 35, Export welds 81, …) need their own Show as well.
   const rights: MenuRights = { delivered: path => pageAvailable(user.availability, path, RESOURCES), canRecord, canReadReport, canArea };
   const restricted = (item: PilotItem) => pilotItemState(item, rights) === 'no-rights';
-  const groups = state.pilot.groups.map(group => ({ ...group, items: group.items.filter(item => pilotItemState(item, rights) !== 'hidden') })).filter(group => group.items.length || group.title === 'Start');
+  const groups = state.pilot.groups.filter(group => !projectScopeEnabled || siteId || group.title === 'Start').map(group => ({ ...group, items: group.items.filter(item => pilotItemState(item, rights) !== 'hidden') })).filter(group => group.items.length || group.title === 'Start');
   const items = groups.flatMap(group => group.items);
   const here = (item: PilotItem) => { const to = target(item); return Boolean(to) && pathOnly(to!) === location.pathname; };
   const active = items.find(item => here(item) && queryOf(target(item)!) && queryOf(target(item)!) === location.search) || items.find(item => here(item) && !queryOf(target(item)!));
@@ -195,16 +209,22 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
   const entry = (item: PilotItem) => item.action
     ? <button key={item.label} type="button" className={`sub-nav-item pilot-nav-button${restricted(item) ? ' no-rights' : ''}`} aria-disabled={restricted(item) || undefined} title={restricted(item) ? NO_RIGHTS_TEXT : undefined} onClick={() => { setPanel(null); if (restricted(item)) return; onPassword(); }}>{item.label}</button>
     : <Link key={item.label} to={target(item)!} className={`sub-nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined} title={restricted(item) ? NO_RIGHTS_TEXT : undefined} onClick={() => setPanel(null)}>{item.label}</Link>;
-  const groupEntries = (group: Pilot['groups'][number]) => group.sections ? group.sections.map(section => {
-    const visible = section.items.filter(item => group.items.includes(item));
-    return visible.length ? <details className="pilot-nav-section" key={section.title}>
-      <summary><span>{section.title}</span><ChevronDown size={13} aria-hidden="true"/></summary>
-      {visible.map(entry)}
-    </details> : null;
-  }) : group.items.map(entry);
+  const groupEntries = (group: Pilot['groups'][number]) => {
+    const nested = group.sections?.flatMap(section => section.items) ?? [];
+    return <>
+      {group.sections?.map(section => {
+        const visible = section.items.filter(item => group.items.includes(item));
+        return visible.length ? <details className="pilot-nav-section" key={section.title} open={visible.includes(active!) || undefined}>
+          <summary><span>{section.title}</span><ChevronDown size={13} aria-hidden="true"/></summary>
+          {visible.map(entry)}
+        </details> : null;
+      })}
+      {group.items.filter(item => !nested.includes(item)).map(entry)}
+    </>;
+  };
   if (collapsed) return <>{groups.filter(group => group.items.length).map(group => {
     const Icon = GROUP_ICONS[group.icon], current = group.items.includes(active!), open = panel?.title === group.title, only = !group.sections && group.items.length === 1 && !group.items[0].action ? group.items[0] : null;
-    // A group of one page (Start → Dashboard) opens that page directly.
+    // A group of one page (Start → Main Projects) opens that page directly.
     if (only) return <div key={state.pilot.key + group.title} className="nav-rail-group"><Link to={target(only)!} className={`nav-rail-button${current ? ' active' : ''}${restricted(only) ? ' no-rights' : ''}`} aria-disabled={restricted(only) || undefined} aria-label={only.label} title={only.label} aria-current={current ? 'page' : undefined}><Icon size={18}/></Link></div>;
     return <div key={state.pilot.key + group.title} ref={open ? panelGroup : undefined} className={`nav-rail-group${open ? ' open' : ''}`}>
       <button type="button" className={`nav-rail-button${current ? ' active' : ''}`} aria-label={group.title} title={open ? undefined : group.title} aria-haspopup="true" aria-expanded={open}
@@ -213,12 +233,8 @@ export function PilotNavigation({ onPassword, collapsed = false }: { onPassword:
     </div>;
   })}</>;
   return <>{groups.map(group => { const Icon = GROUP_ICONS[group.icon];
-    if (group.pinned) {
-      const item = group.items[0];
-      return <Link key={group.title} to={target(item)!} className={`nav-item${item === active ? ' active' : ''}${restricted(item) ? ' no-rights' : ''}`} aria-current={item === active ? 'page' : undefined} aria-disabled={restricted(item) || undefined}><Icon size={15}/>{item.label}</Link>;
-    }
     if (!group.items.length) return <div key={group.title} className="nav-item pilot-nav-empty"><Icon size={15}/>{group.title}</div>;
-    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group" onToggle={event => {
+    return <details key={state.pilot.key + group.title} className="nav-group pilot-nav-group" open={group.title === 'Start' || group.items.includes(active!) || undefined} onToggle={event => {
       const groupElement = event.currentTarget;
       if (event.target === groupElement && !groupElement.open) {
         groupElement.querySelectorAll<HTMLDetailsElement>('.pilot-nav-section[open]').forEach(section => { section.open = false; });

@@ -402,8 +402,8 @@ test('the MTO-only account loads every record the dashboard reads and the figure
   assert.equal(model.chips.blockingBackorder, kpis.blockingQuantity);
   assert.equal(Object.values(model.signals).reduce((a, b) => a + b, 0), kpis.inScope);
   assert.equal(model.locations.reduce((a, bar) => a + bar.isometrics, 0), kpis.inScope, 'every isometric has one bar');
-  // The same account's pilot menu offers the dashboard as its Start page.
-  assert.ok(PILOT_MAP.mto.groups.some(group => group.title === 'Start' && group.items.some(item => pilotItemPath(item) === '/dashboard')));
+  // The same account's pilot menu offers the dashboard in the sidebar header.
+  assert.equal(pilotItemPath(PILOT_MAP.mto.dashboard), '/dashboard');
 
   const weld = f.client(); await weld.login(weldOnly.email);
   const refused = await weld.request('/api/bootstrap', 'mto'); assert.equal(refused.status, 403); assert.equal((await refused.json() as { code: string }).code, 'pilot');

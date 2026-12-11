@@ -75,3 +75,15 @@
 .has-core:not(.sidebar-collapsed) .pilot-nav-group .pilot-nav-section .sub-nav-item,
 .nav-flyout .pilot-nav-section .sub-nav-item { padding-inline-start: 25px; }
 .pilot-nav-empty { cursor: default; }
+
+.has-core .sidebar .pilot-dashboard-link {
+  margin: 0 14px 16px;
+  min-height: 42px;
+  border: 1px solid var(--core-line);
+  border-radius: 8px;
+}
+.has-core.sidebar-collapsed .sidebar .pilot-dashboard-link {
+  margin-inline: 8px;
+  justify-content: center;
+  padding-inline: 0;
+}

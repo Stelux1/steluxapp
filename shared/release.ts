@@ -1,3 +1,4 @@
+import { CUT_LIST_DATA_PATH } from './cut-list.ts';
 import type { ActionDefinition, Availability, Field, Resource, Row } from './types.ts';
 import type { Report } from './reports.ts';
 import { LISL_COLUMNS } from './lisl.ts';
@@ -129,7 +130,7 @@ export const availabilityFor = (profile: ReleaseProfile): Availability | undefin
       mto: fields('project iso revision group article material dia lbs description quantity uom phase charge'),
       'weld-cards': fields('project iso revision weld type spool wps diameter'),
       calculation: fields('project iso name material quantity uom norm hoursPerUnit hours status'),
-      'cut-list': fields('project iso name sheet spool dia material schedule totalLength bevel extraLength fit1 fit2 fit3 fit4 lengthMm quantity totalMm'),
+      'cut-list': fields('project iso name spool dia material schedule totalLength bevel extraLength fit1 fit2 lengthMm quantity totalMm'),
     });
     availability.navigation.push('iso_materials', 'operation_phases', 'calculation_norms', 'calculation_lines', 'cut_list');
     deliverResource(availability, 'sites');
@@ -350,6 +351,7 @@ function deliveredPage(availability: Availability, pathname: string, definitions
   // NDT Batch Import (Weld Pilot, server/ndt-batch.ts): with the inspections flow where the profile delivers pilots.
   if (pathname === NDT_BATCH_PATH && availability.features.includes('pilots') && availability.features.includes('inspections')) return true;
   if (Object.hasOwn(availability.resources, 'receipts') && PROCUREMENT_PATHS.includes(pathname)) return true;
+  if (pathname === CUT_LIST_DATA_PATH) return availability.features.includes('pilots') && availability.navigation.includes('cut_list');
   if (pathname === '/materials/materials-list' && availability.features.includes('pilots')) return true;
   if (availability.features.includes('pilots') && availability.navigation.includes('flanges') && /^\/welding\/flanges\/[^/]+$/.test(pathname)) return true;
   if (pathname === MATERIAL_IMPORT_PATH && availability.features.includes('pilots') && availability.navigation.includes('materials')) return true;
