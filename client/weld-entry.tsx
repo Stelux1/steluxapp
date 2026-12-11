@@ -10,7 +10,7 @@ import { uploadFiles, useInspectionMenu, type InspectionMenuItem } from './inspe
 import { PunchDialog } from './punch.tsx';
 import { projectCertificates, wpsValidation } from '../shared/site-settings.ts';
 import { enabledOnSite, enabledOptions } from '../shared/weld-catalogs.ts';
-import { SPOOL_NAMES, SPOOL_NAME_INPUT, spoolOptionsForIso } from '../shared/spool-catalog.ts';
+import { SPOOL_NAMES, SPOOL_NAME_INPUT, compareSpoolNames, spoolOptionsForIso } from '../shared/spool-catalog.ts';
 import { resourceAvailable } from '../shared/release.ts';
 import { HEAT_TYPES, NDT_DOCUMENT, NDT_ROUNDS, NDT_TYPES, INSPECTION_MASS_EDIT_FIELDS, INSPECTION_WELD_FIELDS, currentRequest, inspectionFileError, ndtOrPwhtInProgress, requestFlag, roundLabel, weldResults } from '../shared/inspections.ts';
 import { isAdministrator } from '../shared/permissions.ts';
@@ -116,7 +116,7 @@ function groupWarnings(data: WeldData, certificate1: Row | undefined, certificat
 }
 /**
  * The Spool select of the hosted form (shared/spool-catalog.ts): catalog names enabled on the main project minus names used on
- * another isometric of the project, then this isometric's own spools; the weld's current spool stays listed. null elsewhere.
+ * another isometric of the project, plus this isometric's own spools. The weld's current spool stays listed.
  */
 function useSpoolOptions(iso: Row, data: WeldData, keep: string) {
   const { rows, user } = useWorkspace();
@@ -125,7 +125,7 @@ function useSpoolOptions(iso: Row, data: WeldData, keep: string) {
     const isoIds = new Set((rows.isometrics || []).filter(row => !row._archived && row.projectId === iso.projectId).map(row => row.id)); isoIds.add(iso.id);
     const siteId = str(data.site?.id);
     const options = spoolOptionsForIso(activeRows(rows, SPOOL_NAMES), row => enabledOnSite(SPOOL_NAMES, row, siteId, rows), (rows.spools || []).filter(row => isoIds.has(str(row.isoId))), iso.id).map(option => option.name);
-    return keep && !options.includes(keep) ? [...options, keep] : options;
+    return keep && !options.includes(keep) ? [...options, keep].sort(compareSpoolNames) : options;
   }, [rows, user, iso, data.site, keep]);
 }
 
@@ -279,7 +279,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
   const nameOf = (row: Row) => str(row.name);
   const wireOf = (row: Row) => wireLabel(row, str(data.lookups.materialTypes.get(str(row.materialTypeId))?.name));
   const diameters = useDiameterOptions(true, values.diameterId);
-  const welders = rows.welders || [];
+  const welders = (rows.welders || []).filter(row => row.isFitter !== true);
   const welderCertificates = rows.welder_certificates as Row[] | undefined, chosenWps = data.wps.get(str(values.wpsId)), onDate = str(values.date) || todayText();
   // Add weld lists welders only once a WPS is chosen; Edit weld opens with the full list until then.
   const welderFor = (name: string) => mode === 'edit' && !chosenWps ? welders.filter(row => !row._archived && (row.status !== 'Inactive' || row.id === values[name])) : weldersForWps(data.site, welders, welderCertificates, chosenWps, onDate, [values[name]], [diaMm]);
@@ -384,7 +384,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     date: <TextField label="Weld Date" type="date" value={values.date} error={e.date && !missing.date ? e.date : undefined} invalid={red('date')} onChange={set1('date')}/>,
     diameterId: <SelectField label="Dia." value={explicit ? '__length' : diameterOptionValue(diameters, values.diameterId)} error={diameterError} invalid={red('diameterId')} placeholder="----------" options={[{ value: '__length', label: '-- Length in mm --' }, ...diameters]} onChange={chooseDia}/>,
     dialen: explicit && <TextField label="Length in mm" type="number" min={0} value={values.dialen} error={e.dialen && !missing.dialen ? e.dialen : undefined} invalid={red('dialen')} onChange={value => set({ dialen: value === '' ? '' : Number(value) })}/>,
-    spoolId: spoolNames ? <SelectField label="Spool" value={spoolName} error={e.spoolId} placeholder="----------" options={spoolNames.map(name => ({ value: name, label: name }))} onChange={setSpoolName}/> : <SelectField label="Spool" value={values.spoolId} error={e.spoolId} placeholder="----------" options={options('spools', nameOf, row => row.isoId === iso.id)} onChange={set1('spoolId')}/>,
+    spoolId: spoolNames ? <SelectField label="Spool" value={spoolName} error={e.spoolId} placeholder="----------" options={spoolNames.map(name => ({ value: name, label: name }))} onChange={setSpoolName}/> : <SelectField label="Spool" value={values.spoolId} error={e.spoolId} placeholder="----------" options={options('spools', nameOf, row => row.isoId === iso.id).sort((a, b) => compareSpoolNames(a.label, b.label))} onChange={set1('spoolId')}/>,
     ndtpercent: explicit && Boolean(values.ndoReq) && <TextField label="NDT percent" type="number" min={0} max={100} value={values.ndtpercent} error={e.ndtpercent} hint="0 to 100." onChange={value => set({ ndtpercent: value === '' ? '' : Number(value) })}/>,
     ...Object.fromEntries(FLAGS.map(name => [name, <CheckField key={name} label={flagLabel(name)} checked={Boolean(values[name])} onChange={set1(name)}/>])),
     tracer: weld ? <CheckField label="Tracer" checked={Boolean(weld.tracer)} disabled hint={EDIT_TRACER_HINT}/> : <CheckField label="Tracer" checked={Boolean(values.tracer)} error={e.tracer} onChange={set1('tracer')}/>,
@@ -482,7 +482,7 @@ function MassEditDialog({ iso, data, selected, onClose, onDone }: { iso: Row; da
     if (entry.control === 'charge') return chargeField(entry);
     if (entry.control === 'welder') {
       // Lists are full at once with '-----------------' (keep); a WPS change empties the four welders and refills them, 'Choose Welder' first (reference #wpsNoFormMass).
-      const chosen = data.wps.get(str(changes.wpsId)), list = welderOptionList(chosen ? weldersForWps(data.site, rows.welders || [], rows.welder_certificates as Row[] | undefined, chosen, todayText(), [], diametersOf.map(item => item?.mm ?? null)) : (rows.welders || []).filter(row => !row._archived && row.status !== 'Inactive'), 'mass');
+      const chosen = data.wps.get(str(changes.wpsId)), list = welderOptionList(chosen ? weldersForWps(data.site, rows.welders || [], rows.welder_certificates as Row[] | undefined, chosen, todayText(), [], diametersOf.map(item => item?.mm ?? null)) : (rows.welders || []).filter(row => row.isFitter !== true && !row._archived && row.status !== 'Inactive'), 'mass');
       return <SelectField key={entry.name} label={entry.label} value={changes[entry.name]} error={fields[entry.name]} placeholder={chosen ? WELDER_PLACEHOLDER.add : WELDER_PLACEHOLDER.mass} placeholderDisabled={Boolean(chosen)} options={list} onChange={set(entry.name)}/>;
     }
     const list = entry.control === 'wps' ? wpsOptions : options(entry.catalog!);
@@ -600,7 +600,7 @@ function WeldSpoolDialog({ iso, weld, data, onClose }: { iso: Row; weld: Row; da
   const ndt = ndtLock(data.requests, weld.id, isAdministrator(user));
   const requiresReason = ndt.locked || ndtOrPwhtInProgress(data.requests, weld.id);
   const choices = names ? names.map(name => ({ value: name, label: name })) :
-    activeRows(rows, 'spools').filter(row => row.isoId === iso.id).map(row => ({ value: row.id, label: str(row.name) }));
+    activeRows(rows, 'spools').filter(row => row.isoId === iso.id).sort((a, b) => compareSpoolNames(a.name, b.name)).map(row => ({ value: row.id, label: str(row.name) }));
   const ready = spool !== previous && (!requiresReason || Boolean(editReason(reason)));
 
   async function submit(event: FormEvent) {

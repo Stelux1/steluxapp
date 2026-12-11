@@ -1,9 +1,10 @@
 import { Fragment, useState, lazy, Suspense, type FormEvent, type ReactNode } from 'react';
 import { IsoFlangesCard } from './flanges.tsx';
+import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { projectInPilot } from '../shared/project-scope.ts';
 import { ISO_PAGE_MENU, dataLislUrl, headingHasOptions, menuGroups } from '../shared/iso-pages.ts';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight, FileStack, FolderKanban, LayoutGrid, List, MapPin, Pencil, Plus, ScanLine, Upload, FileText, Download, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, FileStack, FolderKanban, LayoutGrid, List, MapPin, Pencil, Plus, ScanLine, Upload, FileText, Download, Loader2 } from 'lucide-react';
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts';
 import { useWorkspace, activeRows } from './context.tsx';
 import { Badge, Dropdown, EmptyState, Modal, Progress, SearchInput, TableScroll } from './components.tsx';
@@ -26,7 +27,7 @@ import { AttachmentCountBadge, IsoAttachmentsDialog, IsoAuditDialog } from './is
 const PlanningRegister = lazy(() => import('./project-planning.tsx').then(module => ({ default: module.PlanningRegister })));
 const CutListPanel = lazy(() => import('./cut-list.tsx').then(module => ({ default: module.CutListPanel })));
 import { api, formatDate, formatNumber, apiUrl } from './api.ts';
-import { usePilot } from './pilot.tsx';
+import { CoreSwitch, usePilot } from './pilot.tsx';
 import { IsoMaterialsPanel } from './mto-materials.tsx';
 import { pagePilots } from '../shared/pilots.ts';
 import { FillIrnOption } from './iso-irn.tsx';
@@ -184,7 +185,7 @@ export function IsometricWorkspace() {
   const project = rows.projects?.find(row => row.id === iso.projectId);
   const site = (rows.sites || allRows.sites)?.find(row => row.id === project?.siteId);
   const isos = activeRows(rows, 'isometrics').filter(row => row.projectId === iso.projectId).sort((a, b) => String(a.isoNo).localeCompare(String(b.isoNo), 'en', { numeric: true }));
-  const index = isos.findIndex(row => row.id === isoId), welds = activeRows(rows, 'welds').filter(row => row.isoId === isoId), spools = activeRows(rows, 'spools').filter(row => row.isoId === isoId);
+  const index = isos.findIndex(row => row.id === isoId), welds = activeRows(rows, 'welds').filter(row => row.isoId === isoId), spools = activeRows(rows, 'spools').filter(row => row.isoId === isoId).sort((a, b) => compareSpoolNames(a.name, b.name));
   const documents = activeRows(rows, 'attachments').filter(row => row.entityType === 'isometrics' && row.entityId === isoId).sort((a, b) => b._createdAt.localeCompare(a._createdAt));
   // Weld Core: the LISL is the page (no tab strip). Material Core keeps its materials and Cut list tabs, the other profiles every tab;
   // the calculation tab left Material Core with its Calculations section (client, 20.11.2026).
@@ -202,10 +203,9 @@ export function IsometricWorkspace() {
   const weldTabs = !pilot, mtoTabs = !pilot || pilot.pilot.key === 'mto';
   const tabs = lislPage ? [] : [...(weldTabs ? [['welds', 'LISL · Welds', welds.length]] : []), ...(mtoTabs ? (['mto', 'calculation', 'cut-list'] as const).filter(key => canReadReport(key) && !(pilot && key === 'calculation')).map(key => [key, key === 'mto' ? (pilot ? 'Materials' : 'MTO') : key === 'calculation' ? 'Calculation · MSPS' : 'Cut list', activeRows(rows, key === 'mto' ? 'iso_materials' : key === 'calculation' ? 'calculation_lines' : 'cut_list').filter(row => row.isoId === isoId).length]) : []), ...(canRecord('spools') ? [['spools', 'Spools', spools.length]] : []), ...(canRecord('attachments') ? [['documents', 'Documents', documents.length]] : [])];
   const tab = lislPage ? 'welds' : tabs.some(([key]) => key === selectedTab) ? selectedTab : String(tabs[0]?.[0] || '');
-  const otherPilot = pilot?.allowed.find(other => other.key !== pilot.pilot.key && isoCores?.includes(other.key));
-  const switchCore = otherPilot && project && projectInPilot(project, otherPilot.key)
-    ? <button type="button" className="btn" onClick={() => pilot!.openPilot(otherPilot.key, `/workspace/isometrics/${isoId}`)}>{otherPilot.title}</button>
-    : null;
+  const switchCore = pilot && <CoreSwitch current={pilot.pilot.key}
+    allowed={pilot.allowed.filter(core => isoCores?.includes(core.key) && project && projectInPilot(project, core.key)).map(core => core.key)}
+    onOpen={key => pilot.openPilot(key, `/workspace/isometrics/${isoId}`)} isometric/>;
   const canEdit = canRecord('isometrics', 'edit', iso), recordEntries = headingHasOptions(Boolean(pilot), tab);
   const editSpool = (spool?: Row) => { setEditingSpool(spool); setEditor('spools'); };
   const count = (value: number) => <span className="count-pill">{value}</span>;
@@ -240,17 +240,16 @@ export function IsometricWorkspace() {
   const header = <IsometricHeader iso={iso} project={project} documents={documents} onEditIsometric={canEdit ? () => setEditor('isometrics') : undefined} quantities={quantities} onQuantities={setQuantities}/>;
   const flanges = <IsoFlangesCard isoId={isoId}/>;
   const wdiPercent = canViewWdi ? wdiProgress(welds, rows.diameters || []).percent : null;
-  const wdiLink = wdiPercent !== null && <Link className="panel iso-wdi-link" to="?view=wdi-progress" target="_blank" rel="noopener noreferrer">
-    <strong>WDI Progress<span className="sr-only"> (opens in a new tab)</span></strong>
-    <span>{wdiPercent}% completed<ArrowUpRight size={15} aria-hidden="true"/></span>
-  </Link>;
+  const inlineWdi = canViewWdi && <section className="panel iso-wdi-inline" aria-label="WDI progress">
+    <WdiProgress welds={welds} diameters={rows.diameters || []} compact/>
+  </section>;
   const wdiPanel = wdiPercent !== null && <details className="panel iso-wdi-panel">
     <summary>Weld inch progress (WDI)<span>{wdiPercent}% completed</span></summary>
     <WdiProgress welds={welds} diameters={rows.diameters || []}/>
   </details>;
   return <div className={`page workflow-page iso-workspace${lislPage ? ' iso-workspace-lisl' : ''}`}>
     <h1 className="sr-only">Isometric {String(iso.isoNo)}</h1>
-    {lislPage ? <WeldsPanel iso={iso} pageItem={pageItem} layout={({ menu, addWeld, panel }) => <>{topLine(<>{menu}<PdfReportsMenu iso={iso}/>{addWeld}</>)}{header}<div className="iso-strips">{wdiLink}{flanges}</div>{panel}</>}/> : <>
+    {lislPage ? <WeldsPanel iso={iso} pageItem={pageItem} layout={({ menu, addWeld, panel }) => <>{topLine(<>{menu}<PdfReportsMenu iso={iso}/>{addWeld}</>)}{header}<div className="iso-strips">{inlineWdi}{flanges}</div>{panel}</>}/> : <>
       {topLine(<>{groupedMenu(menuGroups(ISO_PAGE_MENU, entry => pageItem(entry.key, entry.label)))}<PdfReportsMenu iso={iso}/>{pilot?.pilot.key === 'mto' && <IsoBookButton iso={iso}/>}</>)}
       {header}
       <div className="iso-workspace-tabs" role="tablist" aria-label={pilot ? `${pilot.pilot.title} isometric records` : 'Isometric records'}>{tabs.map(([key, title, total]) => <button key={String(key)} id={`iso-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`iso-panel-${isoId}`} tabIndex={tab === key ? 0 : -1} onKeyDown={event => { if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); const buttons = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('button')); const next = buttons[(buttons.indexOf(event.currentTarget) + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length]; next.click(); next.focus(); } }} onClick={event => { setTab(String(key)); event.currentTarget.focus(); }}>{String(title)}<span>{String(total)}</span></button>)}</div>

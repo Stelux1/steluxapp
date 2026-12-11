@@ -64,7 +64,7 @@ test('the eight key figures count and filter the same items', () => {
 test('counts of an isometric: open and finished pre-punch and punch, overdue and blocking', () => {
   const items = [row('1', { punchType: 'Pre-punch', category: A, dueDate: '2026-11-01' }), row('2', { punchType: 'Pre-punch', category: C, status: 'Finished' }), row('3', { category: B }), row('4', { category: D, status: 'Finished' }), row('5', { category: C, status: 'Passed' }), row('6', { status: 'Removed' })];
   // Item 5 was stored as Passed by the earlier version and has no isometric: it reads Finished (Passed needs an isometric).
-  assert.deepEqual(punchCounts(items, TODAY), { prePunchOpen: 1, prePunchFinished: 1, punchOpen: 1, punchFinished: 2, overdue: 1, blocking: 2, prePunchPassed: false, punchPassed: false, prePunchWarn: 1, punchWarn: 1 });
+  assert.deepEqual(punchCounts(items, TODAY), { progress: { completed: 3, total: 5, percent: 60 }, prePunchOpen: 1, prePunchFinished: 1, punchOpen: 1, punchFinished: 2, overdue: 1, blocking: 2, prePunchPassed: false, punchPassed: false, prePunchWarn: 1, punchWarn: 1 });
 });
 
 test('punch progress options read 0% … 100% (default 0%); earlier labels with a space still read', () => {
@@ -462,15 +462,28 @@ test('an item holds up to two photos or documents; the sign-off type cannot be a
   assert.equal((await f.worker('/export/punchlists?format=csv', { pilot: 'mto' })).status, 403);
 });
 
-test('the punch progress is stored on the isometric and drives the field progress', async t => {
+test('Punch Progress is derived from items after sign-off and refuses a manual percentage', async t => {
   const f = await fixture(t);
   const iso = f.store.get('isometrics', 'iso-6');
-  assert.equal((await f.worker(`/records/isometrics/${iso.id}`, { method: 'PUT', data: { punchProgress: '60 %', _version: iso._version } })).status, 422);
-  const saved = await f.worker(`/records/isometrics/${iso.id}`, { method: 'PUT', data: { punchProgress: '75%', _version: iso._version } }); assert.equal(saved.status, 200);
-  assert.equal(punchProgress(f.store.get('isometrics', 'iso-6')), 0.75);
-  assert.equal((await f.viewer(`/records/isometrics/${iso.id}`, { method: 'PUT', data: { punchProgress: '100%', _version: iso._version + 1 } })).status, 403);
-  assert.equal((await f.worker(`/records/isometrics/${iso.id}`, { method: 'PUT', data: { punchProgress: '50 %', _version: iso._version + 1 } })).status, 200, 'an earlier label is still accepted');
-  assert.ok(punchKind(row('x')) && punchKpis([]).length === 8);
+  const progress = async () => (await (await f.worker('/bootstrap')).json()).isoSummaries[iso.id].punch.progress;
+  const add = async (description: string, punchType: string) => {
+    const response = await f.worker('/records/punchlists', { method: 'POST', data: { isoId: iso.id, punchType, description, category: C } });
+    assert.equal(response.status, 201, await response.clone().text());
+    return (await response.json()).record as Row;
+  };
+  const before = await progress();
+  const item = await add('Fit support tag', 'Punch');
+  await add('Verify paint', 'Pre-punch');
+  assert.deepEqual(await progress(), { completed: before.completed, total: before.total + 2, percent: Math.round(100 * before.completed / (before.total + 2)) });
+  const finish = await f.worker(`/punch/${item.id}/finish`, { method: 'POST', data: f.form(clientSignOff, { name: 's.png', type: 'image/png', bytes: PNG }) });
+  assert.equal(finish.status, 201, await finish.clone().text());
+  assert.deepEqual(await progress(), { completed: before.completed + 1, total: before.total + 2, percent: Math.round(100 * (before.completed + 1) / (before.total + 2)) });
+  const manual = await f.worker(`/records/isometrics/${iso.id}`, { method: 'PUT', data: { punchProgress: '75%', _version: iso._version } });
+  assert.equal(manual.status, 422);
+  assert.match((await manual.json()).fields.punchProgress, /calculated from the finished items/);
+  const bulk = await f.worker('/bulk/isometrics', { method: 'POST', data: { ids: [iso.id], changes: { punchProgress: '75%' }, versions: { [iso.id]: iso._version } } });
+  assert.equal(bulk.status, 422);
+  assert.match((await bulk.json()).fields.punchProgress, /calculated from the finished items/);
 });
 
 test('hosted Add item labels follow the capture: the category is "Type" and the isometric "ISO"; other profiles keep theirs', async () => {

@@ -1,6 +1,7 @@
 import { previewPdf } from './pdf-preview.ts';
 import { useId, useState, type FormEvent } from 'react';
 import { ChevronDown, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { LISL_TYPES } from '../shared/pdf-lisl.ts';
 import type { Row } from '../shared/types.ts';
 import { apiBlob, apiUrl } from './api.ts';
 import { Dropdown, Modal } from './components.tsx';
@@ -8,7 +9,7 @@ import { useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
 import { IsoBookDialog } from './iso-book.tsx';
 
-type Option = 'welds' | 'perPage' | 'labelGrid' | 'phase' | 'project';
+type Option = 'type' | 'weldRecord' | 'signature' | 'welds' | 'perPage' | 'labelGrid' | 'phase' | 'project';
 export type PdfPilot = 'weld' | 'mto';
 /** Where an entry is offered: the Reports menu of the isometric page, the Certifications page or the materials of an isometric (MTO Pilot). */
 export type PdfPage = 'isometric' | 'certifications' | 'materials' | 'projects';
@@ -19,6 +20,7 @@ export type PdfPage = 'isometric' | 'certifications' | 'materials' | 'projects';
  */
 export interface PdfMenuItem { key: string; label: string; options: Option[]; /** Report whose access rule shows the entry. */ report: string; pilots?: PdfPilot[]; page?: PdfPage; scope?: 'isometric' | 'project'; resource?: string; /** Not in the captured menu: listed after ISO Book. */ extra?: boolean }
 export const PDF_MENU: PdfMenuItem[] = [
+  { key: 'lisl-gu', label: 'LISL Report', options: ['type', 'weldRecord', 'signature'], report: 'lisl' },
   { key: 'lisl-blank', label: 'Blank LISL template', options: [], report: 'lisl' },
   { key: 'weld-cards', label: 'Weld card', options: ['welds', 'perPage'], report: 'weld-cards', pilots: ['weld'], page: 'isometric' },
   { key: 'weld-labels', label: 'Weld labels', options: ['welds', 'labelGrid'], report: 'weld-cards', pilots: ['weld'], page: 'isometric' },
@@ -33,11 +35,14 @@ export const PDF_MENU: PdfMenuItem[] = [
 export const pdfEntries = (pilot: string | undefined, page: PdfPage) => PDF_MENU.filter(entry => (entry.pilots ?? ['weld']).includes(pilot as PdfPilot) && (entry.page ?? 'isometric') === page);
 
 /** The dialog values of every option; each document reads only the ones it offers. */
-export interface PdfValues { /** Ids of the chosen welds; empty / missing = all. */ welds?: string[]; perPage?: string; columns?: string; rows?: string; /** Operation phase id, empty = all phases. */ phase?: string; /** Project id, empty = all projects. */ projectId?: string; siteId?: string }
+export interface PdfValues { type?: string; weldRecord?: boolean; signature?: boolean; /** Ids of the chosen welds; empty / missing = all. */ welds?: string[]; perPage?: string; columns?: string; rows?: string; /** Operation phase id, empty = all phases. */ phase?: string; /** Project id, empty = all projects. */ projectId?: string; siteId?: string }
 
 /** Query string of the chosen options (isometric, then the options the document offers). */
 export function pdfQuery(item: PdfMenuItem, isoId: string, values: PdfValues) {
   const query = new URLSearchParams(isoId ? { isoId } : {});
+  if (item.options.includes('type')) query.set('type', values.type || 'All');
+  if (item.options.includes('weldRecord')) query.set('weldRecord', values.weldRecord === false ? '0' : '1');
+  if (item.options.includes('signature')) query.set('signature', values.signature ? '1' : '0');
   if (item.options.includes('welds') && values.welds?.length) query.set('welds', values.welds.join(','));
   if (item.options.includes('perPage')) query.set('perPage', values.perPage || '4');
   if (item.options.includes('labelGrid')) { query.set('columns', values.columns || '3'); query.set('rows', values.rows || '8'); }
@@ -61,12 +66,14 @@ export function PdfReportsMenu({ iso }: { iso: Row }) {
 
 /** The options dialog of a document: for an isometric, or (`scope: 'project'` entries) for a project. */
 export function PdfDialog({ item, iso, projectId = '', phaseId = '', onClose }: { item: PdfMenuItem; iso?: Row; projectId?: string; /** The operation phase the dialog opens on (the MTO report: the Type chosen on the Materials panel). */ phaseId?: string; onClose: () => void }) {
-  const { rows, siteId } = useWorkspace(); const id = useId();
+  const { rows, siteId, user } = useWorkspace(); const id = useId();
+  const [type, setType] = useState('All'), [weldRecord, setWeldRecord] = useState(true), [signature, setSignature] = useState(false);
   const [welds, setWelds] = useState<string[] | null>(null), [perPage, setPerPage] = useState('4'), [columns, setColumns] = useState('3'), [labelRows, setLabelRows] = useState('8'), [phase, setPhase] = useState(phaseId), [project, setProject] = useState(projectId);
   const isoWelds = iso ? (rows.welds || []).filter(weld => !weld._archived && weld.isoId === iso.id).sort((a, b) => String(a.weldNo).localeCompare(String(b.weldNo), 'en', { numeric: true })) : [];
   const projects = (rows.projects || []).filter(row => !row._archived && (!siteId || row.siteId === siteId));
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [done, setDone] = useState('');
-  const path = `/pdf/${item.key}?${pdfQuery(item, iso?.id ?? '', { welds: welds ?? [], perPage, columns, rows: labelRows, phase, projectId: project, siteId })}`;
+  const hasSignature = (rows.signatures || []).some(row => !row._archived && row.userId === user.id && row.kind === 'Short signature');
+  const path = `/pdf/${item.key}?${pdfQuery(item, iso?.id ?? '', { type, weldRecord, signature, welds: welds ?? [], perPage, columns, rows: labelRows, phase, projectId: project, siteId })}`;
   async function generate(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(''); setDone('');
     try {
@@ -79,6 +86,9 @@ export function PdfDialog({ item, iso, projectId = '', phaseId = '', onClose }: 
       <div className="modal-body">
         {error && <div className="alert error" role="alert">{error}</div>}
         {done && <div className="alert success" role="status">{done} <a className="text-link" href={apiUrl(path)} target="_blank" rel="noreferrer">Open in a new tab<ExternalLink size={13} aria-hidden="true"/></a></div>}
+        {item.options.includes('type') && <div className="field"><label htmlFor={`${id}-type`}>Type</label><select id={`${id}-type`} value={type} disabled={busy} onChange={event => setType(event.target.value)}>{LISL_TYPES.map(value => <option key={value} value={value}>{value}</option>)}</select><small>Shop or Field follows the location of each weld type.</small></div>}
+        {item.options.includes('weldRecord') && <div className="field checkbox-field"><label htmlFor={`${id}-record`}><input id={`${id}-record`} type="checkbox" checked={!weldRecord} disabled={busy} onChange={event => setWeldRecord(!event.target.checked)}/><span>Leave weld records blank</span></label><small>Tick to print the LISL as a form to fill in: the recorded charge numbers, WPS, welder, date, NDT and PWHT stay empty. Untick to print them.</small></div>}
+        {item.options.includes('signature') && <div className="field checkbox-field"><label htmlFor={`${id}-signature`}><input id={`${id}-signature`} type="checkbox" checked={signature} disabled={busy} onChange={event => setSignature(event.target.checked)}/><span>Signature on each page</span></label><small>{hasSignature ? 'Uses your short signature.' : 'You have not saved a short signature yet (System · Signatures); the lines stay empty.'}</small></div>}
         {item.options.includes('welds') && <fieldset className="field" disabled={busy}><legend>Welds</legend>
           <label><input type="radio" name={`${id}-welds`} checked={welds === null} onChange={() => setWelds(null)}/> <span>All welds ({isoWelds.length})</span></label>
           <label><input type="radio" name={`${id}-welds`} checked={welds !== null} onChange={() => setWelds([])}/> <span>Checked welds</span></label>

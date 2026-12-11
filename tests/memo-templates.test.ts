@@ -205,7 +205,7 @@ test('the ISO Book is standard: a part switched off on the main project is still
   const off = { id: 'site-a', ...Object.fromEntries(ISO_BOOK_SWITCHES.map(item => [item.name, false])) };
   const context = (site: Record<string, unknown>): BookContext => ({ user: { id: 'u', permissions: { general: 3, materials: 3, welding: 3, tools: 3, settings: 3 } } as unknown as User, rows: { projects: [row('p1', { siteId: 'site-a' })], welds: [row('w1', { isoId: 'iso-a', weldNo: '1' })] }, registry: PDF_DOCUMENTS, canFile: () => true, site: () => site as Row, certificateLinks: () => [] });
   const iso = row('iso-a', { projectId: 'p1' });
-  for (const key of ['lisl:lisl-gu', 'lisl-blank', 'weld-labels']) {
+  for (const key of ['lisl-blank', 'weld-labels']) {
     assert.ok(plan(key), key);
     assert.deepEqual(partState(plan(key)!, context(off), iso), partState(plan(key)!, context({ id: 'site-a' }), iso), `${key}: the switches change nothing`);
     assert.equal(partState(plan(key)!, context(off), iso).available, true, key);

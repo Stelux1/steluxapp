@@ -257,6 +257,19 @@ export class Store {
       data[field.name] = value as Value;
     }
     for (const [name, message] of Object.entries(prepared.errors)) errors[name] ??= message;
+    if (this.hostedRules && key === 'isometrics' && actor.id !== SYSTEM.id && input.punchProgress !== undefined &&
+      String(input.punchProgress ?? '').trim() !== String(existing?.punchProgress ?? '').trim()) {
+      errors.punchProgress = 'Punch progress is calculated from the finished items.';
+    }
+    if (key === 'welders' && existing && (data.isFitter === true) !== (existing.isFitter === true)) errors.isFitter = 'The personnel position cannot be changed.';
+    if (key === 'welds' || key === 'welders') {
+      const fields = key === 'welds' ? ['welder1Id', 'welder2Id', 'welder3Id', 'welder4Id'] : ['welder1Id', 'welder2Id'];
+      for (const name of fields) {
+        if (!data[name] || errors[name]) continue;
+        const person = this.get('welders', data[name]);
+        if ((person.isFitter === true) !== (data.isFitter === true)) errors[name] = data.isFitter ? 'Choose a fitter.' : 'Choose a welder.';
+      }
+    }
     if (key === 'flanges') {
       for (const [name, message] of Object.entries(flangeInputErrors(data))) errors[name] ??= message;
       // The unique rule (isometric, Flange ID): a repeated filled Flange ID is answered by the duplicate sentence

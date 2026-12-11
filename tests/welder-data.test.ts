@@ -115,7 +115,7 @@ test('the hosted profile delivers the welder and material data pages with the re
   const items = PILOT_MAP.weld.groups.filter(group => ['Welder data', 'Material data'].includes(group.title)).flatMap(group => group.items);
   const groupItems = (title: string) => PILOT_MAP.weld.groups.find(group => group.title === title)!.items.map(item => item.label);
   // Roles has no function in Weld Pilot (client, 20.11.2026); Welding wire is a consumable of the welding process and sits under Weld data.
-  assert.deepEqual(groupItems('Welder data'), ['Welders', 'Certificates']); assert.ok(groupItems('Technical Library').includes('Welding Wires'));
+  assert.deepEqual(groupItems('Welder data'), ['Welders', 'Fitters', 'Certificates']); assert.ok(groupItems('Technical Library').includes('Welding Wires'));
   assert.ok(!groupItems('Material data').includes('Welding wire'));
   assert.ok(!PILOT_MAP.weld.groups.flatMap(group => group.items).some(item => item.resource === 'welder_customs_catalog')); assert.equal(RESOURCE_MAP.welder_customs_catalog.group, 'Weld data');
   for (const item of items.filter(item => item.label !== 'Material supplier')) for (const key of pilotItemResources(item)) assert.ok(hosted.navigation.includes(key), `${item.label}: ${key}`);
@@ -256,6 +256,26 @@ test('welders: relations, Deleted tab cascade, expire warnings from the seed and
   assert.equal((await f.request(`/api/records/welders/${welder.id}/archive`, 'POST', { _version: archived._version })).status, 200);
   rows = (await json(await f.request('/api/bootstrap')) as unknown as Bootstrap).rows;
   assert.equal(rows.welder_certificates.find(row => row.id === qualification.id)?._archived, false);
+});
+
+test('fitters keep their personnel position and can hold certificates, but cannot be assigned as welders', async t => {
+  const f = await fixture(t); await f.setup();
+  const created = await f.request('/api/records/welders', 'POST', { number: 'F-100', name: 'Alex Vos', isFitter: true, siteIds: ['site-north'] });
+  assert.equal(created.status, 201);
+  const fitter = (await json(created)).record;
+  assert.equal(fitter.isFitter, true);
+  assert.equal(fitter.roleId, '');
+  const { rows } = await json(await f.request('/api/bootstrap')) as unknown as Bootstrap;
+  assert.equal(rows.welders.find(row => row.id === fitter.id)?.isFitter, true);
+  assert.equal((await f.request('/api/records/welder_certificates', 'POST', { name: 'FIT-100', welderId: fitter.id })).status, 201);
+  const changed = await f.request(`/api/records/welders/${fitter.id}`, 'PUT', { isFitter: false, _version: fitter._version });
+  assert.equal(changed.status, 422);
+  const site = f.store.get('sites', 'site-north');
+  f.store.update('sites', site.id, { mandatoryFields: false }, site._version);
+  const assigned = await f.request('/api/records/welds', 'POST', { weldNo: '100', isoId: 'iso-1', typeId: 'weld-type-1', welder1Id: fitter.id });
+  assert.equal(assigned.status, 422);
+  const refusal = await json(assigned);
+  assert.equal(refusal.fields.welder1Id, 'Choose a welder.', JSON.stringify(refusal));
 });
 
 test('pilot boundary: welder data stays in Weld Pilot, shared catalogs open in both, read-only never writes', async t => {
@@ -538,5 +558,5 @@ test('E10: Deactivate asks "Set this welder inactive?" before the welder moves t
   assert.equal(WELDER_DEACTIVATE_CONFIRM, 'Set this welder inactive?');
   const source = readFileSync('client/welder-data.tsx', 'utf8');
   assert.match(source, /welder\.status === 'Inactive' \? void setActive\(welder, true\) : setDeactivating\(welder\)/, 'Activate at once, Deactivate through the question');
-  assert.match(source, /<p>\{WELDER_DEACTIVATE_CONFIRM\}<\/p>[\s\S]{0,400}void setActive\(welder, false\)/, 'OK deactivates');
+  assert.match(source, /<p>\{fitters \? \'Set this fitter inactive\?\' : WELDER_DEACTIVATE_CONFIRM\}<\/p>[\s\S]{0,400}void setActive\(welder, false\)/, 'OK deactivates');
 });

@@ -107,11 +107,21 @@ export function IsometricHeader({ iso, project, documents, onEditIsometric, quan
         <Line label="ISO ID"><span className="iso-row-value">{isoFile ? <a className="text-link" href={apiUrl(`/files/${isoFile.id}`)} target="_blank" rel="noreferrer" title={isoDrawingTitle(isoFile, rev)}>{show(iso.isoNo)}<ExternalLink size={12} aria-hidden="true"/></a> : <strong title={isoDrawingTitle(undefined, rev)}>{show(iso.isoNo)}</strong>}
           {canRevise && <button type="button" className="icon-btn iso-row-icon" aria-label="Add rev" title="Add rev" onClick={() => setRevision('ISO')}><Plus size={15}/></button>}</span></Line>
         <Line label="Revision">{historyAvailable ? <button type="button" className="text-link" onClick={() => setHistory(true)} aria-label={`Revision ${rev}, open revision history`}>Rev {rev}</button> : <>Rev {rev}</>}</Line>
-        <Line label="ITP" title={`${itpCardState.counter} ITP slots linked`}><span className="iso-row-value iso-itp-links">{itpCardState.rows.map(entry => <span key={entry.slot}>{entry.file
-          ? <a className="text-link" href={apiUrl(`/files/${entry.file.id}`)} target="_blank" rel="noreferrer" title={itpDrawingTitle(entry.file, entry.revision)}>{show(entry.number)} · Rev {entry.revision || '—'}<ExternalLink size={12} aria-hidden="true"/></a>
-          : <span title={itpDrawingTitle(undefined, entry.revision)}>{show(entry.number)} · Rev {entry.revision || '—'}</span>}</span>)}
-          {!itpCardState.rows.length && <span className="muted" title={NO_ITP_LINKED}>—</span>}
-          <ItpCardLinkButton iso={iso} compact/></span></Line>
+        <Line label="ITP" title={`${itpCardState.counter} ITP slots linked`}>
+          <div className="iso-itp-links">
+            {(['Shop', 'Field'] as const).map((scope, index) => {
+              const entry = itpCardState.rows.find(row => row.slot === index + 1) ?? itpCardState.rows.find(row => row.scope === 'Shop+Field');
+              const number = entry ? `${show(entry.number)} · Rev ${entry.revision || '—'}` : '—';
+              return <div key={scope}>
+                <strong>ITP {scope}</strong>
+                {entry?.file
+                  ? <a className="text-link" href={apiUrl(`/files/${entry.file.id}`)} target="_blank" rel="noreferrer" title={itpDrawingTitle(entry.file, entry.revision)}>{number}<ExternalLink size={12} aria-hidden="true"/></a>
+                  : <span title={entry ? itpDrawingTitle(undefined, entry.revision) : NO_ITP_LINKED}>{number}</span>}
+              </div>;
+            })}
+            <ItpCardLinkButton iso={iso} compact/>
+          </div>
+        </Line>
         <Line label="Custom field"><span className="iso-row-value"><span title="IRN of the isometric">{show(iso.irn)}</span>{canEdit && onEditIsometric && <button type="button" className="text-link" onClick={onEditIsometric} aria-label="Edit the custom field (IRN) in Edit isometric">Edit</button>}</span></Line>
       </dl></Card>
       <Card title="Compliance"><dl className="iso-rows">
@@ -132,7 +142,7 @@ export function IsometricHeader({ iso, project, documents, onEditIsometric, quan
         {parts.weldExtras ? <>
           <Line label="Hydrotest"><span className="iso-row-value"><span title={hydrotest.inScope ? undefined : HYDROTEST_NOT_IN_SCOPE}>{hydrotestStateText(hydrotest)}</span>
             {systems.length ? systems.map(system => <Link key={system.id} className="text-link" to={hydrotestSpoolsPath(system.id)} title={`Spools of test system ${system.name}`}>{String(system.name)}</Link>) : summary?.testSystemName ? <span>{summary.testSystemName}</span> : null}</span></Line>
-          <Line label="Punch / Priority"><span className="iso-row-value">{openPunch === null ? <span className="muted">—</span> : punchLinked ? <button type="button" className="text-link" aria-haspopup="dialog" onClick={() => setPunch(true)}>{openPunch} open</button> : <span>{openPunch} open</span>}<span aria-hidden="true">·</span><span>{priorityLabel(iso.priority) || '—'}</span></span></Line>
+          <Line label="Punch / Priority"><span className="iso-row-value">{openPunch === null ? <span className="muted">—</span> : punchLinked ? <button type="button" className="text-link" aria-haspopup="dialog" onClick={() => setPunch(true)}>{openPunch} open</button> : <span>{openPunch} open</span>}{punchSummary?.progress.percent != null && <span title="Punch items finished">{punchSummary.progress.percent}% finished</span>}<span aria-hidden="true">·</span><span>{priorityLabel(iso.priority) || '—'}</span></span></Line>
         </> : <MaterialRows percent={summary ? summary.materialStatus.percent : materialStatus(iso, rows).percent} hydrotest={hydrotest}/>}
       </dl></Card>
     </div>

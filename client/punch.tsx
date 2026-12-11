@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Download, FileText, Filter, FolderOpen, History, Loader2, Lock, MoreHorizontal, Pencil, PenLine, Plus, ShieldCheck, Trash2, X } from 'lucide-react';
 import { RESOURCE_MAP } from './catalog.ts';
 import { api, apiUrl, post, ApiError, formatDate } from './api.ts';
-import { Badge, Dropdown, EmptyState, FieldInput, Modal, SearchInput, TableScroll } from './components.tsx';
+import { Badge, Dropdown, EmptyState, FieldInput, Modal, Progress, SearchInput, TableScroll } from './components.tsx';
 import { activeRows, useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
 import { RecordHistory, TablePage, resourcePath } from './records.tsx';
@@ -11,9 +11,9 @@ import { SignaturePad } from './signatures.tsx';
 import { PunchListPdfButton } from './pdf-documents.tsx';
 import { SIGNATURE_KINDS } from '../shared/signatures.ts';
 import {
-  EMPTY_PUNCH_FILTERS, PUNCH_DEFAULT_PAGE_SIZE, PUNCH_FILE_LIMIT, PUNCH_FORM_FIELDS, PUNCH_FILE_TYPES, PUNCH_KPI_FILTERS, PUNCH_LETTERS, PUNCH_LIST_PATH, PUNCH_MESSAGES, PUNCH_PAGE_SIZES, PUNCH_PASSED_NEEDS_ISO, PUNCH_PROGRESS_OPTIONS, PUNCH_SIGN_OFF_DOCUMENT, PUNCH_TYPES, PUNCH_TYPE_LABELS, SIGNER_TYPES,
+  EMPTY_PUNCH_FILTERS, PUNCH_DEFAULT_PAGE_SIZE, PUNCH_FILE_LIMIT, PUNCH_FORM_FIELDS, PUNCH_FILE_TYPES, PUNCH_KPI_FILTERS, PUNCH_LETTERS, PUNCH_LIST_PATH, PUNCH_MESSAGES, PUNCH_PAGE_SIZES, PUNCH_PASSED_NEEDS_ISO, PUNCH_SIGN_OFF_DOCUMENT, PUNCH_TYPES, PUNCH_TYPE_LABELS, SIGNER_TYPES,
   canTransition, comparePunchRows, finishSummary, isBlockingCategory, matchesPunchFilters, punchApproved, punchCategory, punchCategoryLabel, punchCounts, punchDialogWarnings, punchFiltersFromParams, punchFiltersToParams, punchFinishErrors, punchFormDefaults, punchInputErrors, punchFileProblem,
-  punchKind, punchKpiActive, punchKpis, punchListLink, punchPhaseWarning, punchProgressLabel, punchProjectLabel, punchReportPassedRefusal, punchResizeTarget, punchRowClass, punchStatus, punchToday, withPunchPhases,
+  punchKind, punchKpiActive, punchKpis, punchListLink, punchPhaseWarning, punchProjectLabel, punchReportPassedRefusal, punchResizeTarget, punchRowClass, punchStatus, punchToday, withPunchPhases,
   type PunchCounts, type PunchFilters, type PunchKpiKey, type PunchTransition, type PunchType,
 } from '../shared/punch.ts';
 import type { Field, Row } from '../shared/types.ts';
@@ -535,16 +535,16 @@ function FinishForm({ items, single, inline = false, onClose, onDone }: { items:
 /**
  * Punch part of an isometric's status card: per phase (Pre-punch, Punch) the head Open or Passed and the open and finished counts
  * as links to the filtered Punch lists page, one overdue link, a warning for each phase with A/B items still to finish and approve,
- * the buttons Punch list and Item (the dialog of this isometric), and the punch progress (0 / 25 / 50 / 75 / 100 %) stored on the isometric.
+ * the Punch list and Item buttons, and the percentage of items marked finished.
  * Under MTO Pilot, which has no Punch lists page, the counts are plain text.
  */
 export function PunchStatus({ iso, items, summary }: { iso: Row; items: Row[] | null; summary?: PunchCounts | null }) {
-  const { canRecord, refresh, notify } = useWorkspace(); const id = useId(); const pilot = usePilot();
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [dialog, setDialog] = useState(false);
+  const { canRecord } = useWorkspace(); const pilot = usePilot();
+  const [dialog, setDialog] = useState(false);
   // Hosted profile: the server summary counts every punch item, so MTO Pilot (which reads none) shows the same numbers as Weld Pilot.
   const counts = summary ?? (items ? punchCounts(items.filter(row => row.isoId === iso.id && !row._archived)) : null);
   if (!counts) return null;
-  const editable = canRecord('isometrics', 'edit', iso);
+  const { completed, total, percent } = counts.progress;
   const linked = pilot?.pilot.key === 'weld' && canRecord(RESOURCE);
   const link = (filters: Partial<PunchFilters>) => punchListLink({ isoId: iso.id, projectId: text(iso.projectId), ...filters });
   const stat = (label: string, filters: Partial<PunchFilters>, warn = false) => linked ? <Link className={`iso-punch-stat ${warn ? 'warn' : ''}`} to={link(filters)} target="_blank" rel="noreferrer">{label}</Link> : <span className={`iso-punch-stat ${warn ? 'warn' : ''}`}>{label}</span>;
@@ -552,11 +552,6 @@ export function PunchStatus({ iso, items, summary }: { iso: Row; items: Row[] | 
     { kind: 'Pre-punch' as const, open: counts.prePunchOpen, finished: counts.prePunchFinished, passed: Boolean(counts.prePunchPassed), outstanding: counts.prePunchWarn ?? 0 },
     { kind: 'Punch' as const, open: counts.punchOpen, finished: counts.punchFinished, passed: Boolean(counts.punchPassed), outstanding: counts.punchWarn ?? 0 },
   ];
-  async function save(value: string) {
-    setBusy(true); setError('');
-    try { await api(`/records/isometrics/${iso.id}`, { method: 'PUT', body: JSON.stringify({ punchProgress: value, _version: iso._version }) }); await refresh(); notify('Punch progress saved.'); }
-    catch (failure) { setError((failure as Error).message || 'Saving failed.'); } finally { setBusy(false); }
-  }
   return <div className="iso-punch" role="group" aria-label="Punch">
     <div className="iso-punch-phases">
       {phases.map(phase => <div key={phase.kind} className="iso-punch-phase" role="group" aria-label={phase.kind}>
@@ -569,9 +564,10 @@ export function PunchStatus({ iso, items, summary }: { iso: Row; items: Row[] | 
     <p className="iso-punch-overdue">{stat(`${counts.overdue} overdue`, { due: 'overdue' }, counts.overdue > 0)}</p>
     {phases.map(phase => { const warning = punchPhaseWarning(phase.kind, phase.outstanding); return warning ? <p key={phase.kind} className="iso-hint" role="status"><AlertCircle size={14} aria-hidden="true"/> {warning}</p> : null; })}
     {linked && <div className="iso-punch-buttons"><Link className="btn small" to={link({})} target="_blank" rel="noreferrer">Punch list</Link>{canRecord(RESOURCE, 'insert') && <button type="button" className="btn small primary" onClick={() => setDialog(true)}><Plus size={13} aria-hidden="true"/>Item</button>}</div>}
-    <div className="field iso-punch-progress"><label htmlFor={`${id}-progress`}>Punch progress</label>
-      <select id={`${id}-progress`} value={punchProgressLabel(iso)} disabled={!editable || busy} onChange={event => void save(event.target.value)}><option value="">Not entered</option>{PUNCH_PROGRESS_OPTIONS.map(option => <option key={option}>{option}</option>)}</select></div>
-    {error && <div className="alert error" role="alert"><AlertCircle size={16}/><span>{error}</span></div>}
+    <section className="iso-punch-progress" aria-label="Punch progress">
+      <div><strong>Punch progress</strong><span>{percent === null ? 'No punch items' : `${percent}% · ${completed} of ${total} finished`}</span></div>
+      {percent !== null && <Progress value={percent}/>}
+    </section>
     {dialog && <PunchDialog isoId={iso.id} onClose={() => setDialog(false)}/>}
   </div>;
 }

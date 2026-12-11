@@ -20,6 +20,7 @@ import { PROCUREMENT_ACTION_FIELDS, PROCUREMENT_PATHS, PROCUREMENT_RESOURCE_FIEL
 import { LEGACY_STOCK_FIELDS, deliverMtoStock } from './mto-stock.ts';
 import { deliverMtoLogistics, MTO_LOGISTICS_PAGES } from './mto-logistics.ts';
 import { PDF_REPORT_RESOURCES } from './pdf-report-keys.ts';
+import { FITTERS_PATH } from './welder-data.ts';
 import { PQR_IMPORT_PATH, WELD_DATA_COLUMNS, WPS_HOSTED_FIELDS, hostedWeldDataField, orderWpsFields } from './wps.ts';
 
 export const HOSTED_RELEASE_PROFILE = 'welding-workspace' as const;
@@ -352,6 +353,7 @@ function deliveredPage(availability: Availability, pathname: string, definitions
   if (pathname === '/materials/materials-list' && availability.features.includes('pilots')) return true;
   if (availability.features.includes('pilots') && availability.navigation.includes('flanges') && /^\/welding\/flanges\/[^/]+$/.test(pathname)) return true;
   if (pathname === MATERIAL_IMPORT_PATH && availability.features.includes('pilots') && availability.navigation.includes('materials')) return true;
+  if (pathname === FITTERS_PATH && availability.features.includes('pilots') && availability.navigation.includes('welders')) return true;
   if (pathname === WELDERCARD_PATH && availability.features.includes('pilots') && Object.hasOwn(availability.resources, 'weldercard_options')) return true;
   if (pathname === PQR_IMPORT_PATH && availability.features.includes('pilots') && availability.navigation.includes('pqr')) return true;
   if (availability.features.includes('project-planning') && ['/materials/reports', '/materials/planning'].includes(pathname)) return true;

@@ -1,24 +1,24 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import type { Row } from '../shared/types.ts';
-import { ISO_EDIT_FILES_NOTE, isoDocumentType, isoFiles, pdfFileError } from '../shared/project-iso-forms.ts';
+import { ISO_FILES, isoDocumentType, pdfFileError } from '../shared/project-iso-forms.ts';
 import { activeRows, useWorkspace } from './context.tsx';
 import { api, apiUrl, formatDate } from './api.ts';
 import { AddRevisionDialog } from './drawing-revisions.tsx';
 
-/** The PDF inputs of the Add isometric form (Isometric, ITP document, ITP document Field) or of Edit isometric (Isometric, with the ITP catalog note). */
-export function IsoFileInputs({ editing, files, errors, onChange }: { editing: boolean; files: Record<string, File | null>; errors: Record<string, string>; onChange: (name: string, file: File | null) => void }) {
-  return <>{isoFiles(editing).map(input => <div className="field full-width" key={input.name}>
+/** Upload the drawing with Add or Edit. The ITP register holds ITP PDFs. */
+export function IsoFileInputs({ files, errors, onChange }: { files: Record<string, File | null>; errors: Record<string, string>; onChange: (name: string, file: File | null) => void }) {
+  return <>{ISO_FILES.map(input => <div className="field full-width" key={input.name}>
     <label htmlFor={`field-${input.name}`}>{input.label}</label>
     <input id={`field-${input.name}`} name={input.name} type="file" accept=".pdf,application/pdf" aria-invalid={Boolean(errors[input.name])} aria-describedby={errors[input.name] ? `field-${input.name}-error` : undefined} onChange={event => onChange(input.name, event.target.files?.[0] ?? null)}/>
     {errors[input.name] ? <small className="field-error" id={`field-${input.name}-error`} role="alert">{errors[input.name]}</small> : files[input.name] ? <small className="field-hint">{files[input.name]!.name}</small> : null}
-  </div>)}{editing && <p className="field-hint full-width">{ISO_EDIT_FILES_NOTE}</p>}</>;
+  </div>)}</>;
 }
 
 /** The PDFs chosen in the form are attached once the isometric is saved: each as the document the input stands for. Returns the names that failed. */
-export async function uploadIsoFiles(iso: Row, files: Record<string, File | null>, editing: boolean): Promise<string[]> {
+export async function uploadIsoFiles(iso: Row, files: Record<string, File | null>): Promise<string[]> {
   const failed: string[] = [];
-  for (const input of isoFiles(editing)) {
+  for (const input of ISO_FILES) {
     const file = files[input.name]; if (!file) continue;
     const body = new FormData(); body.set('file', file); body.set('entityType', 'isometrics'); body.set('entityId', iso.id); body.set('documentType', isoDocumentType(input.kind, iso));
     try { await api('/files', { method: 'POST', body }); } catch { failed.push(input.label); }
@@ -26,9 +26,9 @@ export async function uploadIsoFiles(iso: Row, files: Record<string, File | null
   return failed;
 }
 /** Errors of the chosen files (a PDF is required of every input that has a file). */
-export function isoFileErrors(files: Record<string, File | null>, editing: boolean): Record<string, string> {
+export function isoFileErrors(files: Record<string, File | null>): Record<string, string> {
   const errors: Record<string, string> = {};
-  for (const input of isoFiles(editing)) { const message = files[input.name] ? pdfFileError(files[input.name]!.name) : ''; if (message) errors[input.name] = message; }
+  for (const input of ISO_FILES) { const message = files[input.name] ? pdfFileError(files[input.name]!.name) : ''; if (message) errors[input.name] = message; }
   return errors;
 }
 

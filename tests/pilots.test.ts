@@ -22,7 +22,7 @@ const EXPLICIT_ROUTES = ['/dashboard', '/workspace/main-projects', '/workspace/i
 // The Prefab release and Field release pages share the releases route and differ by ?view= (see client/releases.tsx).
 EXPLICIT_ROUTES.push('/welding/releases', '/welding/field_packages');
 // NDT Batch Import has a route of its own (client/ndt-batch-import.tsx).
-EXPLICIT_ROUTES.push('/welding/ndt-batch-import', '/welding/qa_assignments');
+EXPLICIT_ROUTES.push('/welding/ndt-batch-import', '/welding/qa_assignments', '/welding/fitters');
 const items = PILOTS.flatMap(pilot => pilot.groups.flatMap(group => group.items.map(item => ({ pilot, group, item }))));
 const account = (permissions: Partial<Record<Module, number>>, availability = hosted): User => ({ id: 'u', name: 'Test', email: 't@example.test', profileId: 'p', availability, permissions: { general: 0, materials: 0, welding: 0, tools: 0, settings: 0, ...permissions } });
 
@@ -207,7 +207,7 @@ test('QA/QC assignments persist for the main project or a subproject within it',
   const site = f.store.get('sites', 'site-north');
   const project = f.store.list('projects').find(row => row.siteId === site.id)!;
   const otherProject = f.store.list('projects').find(row => row.siteId !== site.id)!;
-  const engineer = f.store.list('qa_engineers')[0];
+  const engineer = f.store.list('qa_engineers').find(row => row.id === 'qa-1')!;
   const body = { siteId: site.id, engineerId: engineer.id };
   assert.equal((await f.request('/api/auth/site', 'POST', { siteId: site.id })).status, 200);
   const main = await f.request('/api/records/qa_assignments', 'POST', body);

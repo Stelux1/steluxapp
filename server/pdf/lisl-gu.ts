@@ -376,7 +376,7 @@ export function lislGuPdf(input: OwnerFormInput) {
   const columns = [...materialColumns(), ...right], first = 9 + 4;
   const ndtEnd = first + 2 * NDT_FORM_COLUMNS.gu.length - 1;
   return renderOwnerDocument({
-    title: `ISO ${String(model.base.iso.isoNo ?? '')} - LISL Report [GU]`, page: OWNER_PAGE, generatedAt: input.generatedAt, welds: model.welds, record: input.options.weldRecord,
+    title: `ISO ${String(model.base.iso.isoNo ?? '')} - LISL Report`, page: { ...OWNER_PAGE, size: 'A3' }, generatedAt: input.generatedAt, welds: model.welds, record: input.options.weldRecord,
     async build(pdf, state) {
       const { image, name } = await signatureOf(pdf, input);
       return {

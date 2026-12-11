@@ -15,7 +15,7 @@ import type { Bootstrap, Row } from '../shared/types.ts';
 import * as catalog from '../client/catalog.ts';
 import { hostedFieldOrder } from '../shared/welder-data.ts';
 import { isoWriteErrors } from '../shared/itps.ts';
-import { ISO_EDIT_FILES_NOTE, PROJECT_FORM_ORDER, PROJECT_LIST_HEADERS, isoDocumentType, isoFiles, pdfFileError } from '../shared/project-iso-forms.ts';
+import { ISO_ITP_CATALOG_NOTE, PROJECT_FORM_ORDER, PROJECT_LIST_HEADERS, isoDocumentType, ISO_FILES, pdfFileError } from '../shared/project-iso-forms.ts';
 
 // ----- hosted project and isometric forms (iso-shared-022 / -027 / -031) ----------------------------------------------------------
 
@@ -68,14 +68,17 @@ test('hosted Add / Edit isometric: reference labels and order, Test system and X
   const readonly = iso.fields.filter(field => field.readonly && !field.hidden).map(field => field.name).sort();
   assert.ok(readonly.includes('testSystemId') && readonly.includes('xRay'));
   assert.equal(iso.fields.find(field => field.name === 'testSystemId')!.label, 'Test system');
-  // Add: the order of weld__iso__0001.txt:976-1092 (Project is ours: the reference adds from inside one project; the reference's picker pair comes as ITP No / ITP Field).
+  // Add and Edit both link the central register from Identification.
   const add = shownFields('isometrics');
-  const reference = ['Iso number', 'IRN', 'Revision number', 'ITP No', 'ITP Field', 'Asset tag', 'Drawing no. 1', 'Date', 'NoBo Reg. no.', 'NoBo serial', 'Piping class', 'Test pressure', 'Test system', 'Test medium', 'X Ray %', 'NDT norm', 'PED Cat.-Mod', 'Nom. diameter', 'Material', 'Paint spec.', 'RAL', 'Insulation', 'Elevation', 'X axis', 'Y axis', 'Zone / Area', 'Priority', 'Chemical clean', 'Tracing Spec', 'Norm No.', 'Norm', 'NoBo', 'PWHT', 'Memo'];
+  const reference = ['Iso number', 'IRN', 'Revision number', 'ITP Shop', 'ITP Field', 'Asset tag', 'Drawing no. 1', 'Date', 'NoBo Reg. no.', 'NoBo serial', 'Piping class', 'Test pressure', 'Test system', 'Test medium', 'X Ray %', 'NDT norm', 'PED Cat.-Mod', 'Nom. diameter', 'Material', 'Paint spec.', 'RAL', 'Insulation', 'Elevation', 'X axis', 'Y axis', 'Zone / Area', 'Priority', 'Chemical clean', 'Tracing Spec', 'Norm No.', 'Norm', 'NoBo', 'PWHT', 'Memo'];
   assert.deepEqual(add.map(field => field.label).filter(label => reference.includes(label)), reference);
+  assert.deepEqual(add.filter(field => field.section === 'Identification').map(field => field.label), ['ITP Shop', 'ITP Field']);
   assert.deepEqual(add.slice(0, 2).map(field => field.label), ['Iso number', hostedResource('isometrics').fields.find(field => field.name === 'projectId')!.label]);
   // Edit (weld__iso__0001__edit-isometric.txt): Asset tag before IRN, the Memo is "Instructions for field personnel".
-  const edit = shownFields('isometrics', formRow('iso-1')).map(field => field.label);
-  assert.deepEqual(edit.filter(label => reference.includes(label) || label === 'Instructions for field personnel'), ['Iso number', 'Asset tag', 'IRN', ...reference.slice(2, 5), ...reference.slice(6, 33), 'Instructions for field personnel']);
+  const editFields = shownFields('isometrics', formRow('iso-1'));
+  const edit = editFields.map(field => field.label);
+  assert.deepEqual(editFields.filter(field => field.section === 'Identification').map(field => [field.name, field.label]), [['itpId', 'ITP Shop'], ['itp2Id', 'ITP Field']]);
+  assert.deepEqual(editFields.filter(field => field.section !== 'Identification').map(field => field.label).filter(label => reference.includes(label) || label === 'Instructions for field personnel'), ['Iso number', 'Asset tag', 'IRN', reference[2], ...reference.slice(6, 33), 'Instructions for field personnel']);
   assert.equal(edit.indexOf('Asset tag') < edit.indexOf('IRN'), true);
   assert.equal(add.indexOf(add.find(field => field.label === 'IRN')!) < add.indexOf(add.find(field => field.label === 'Asset tag')!), true);
   // The reference's Priority list.
@@ -86,11 +89,10 @@ test('hosted Add / Edit isometric: reference labels and order, Test system and X
   assert.ok(prototype.fields.filter(field => ['asme', 'asme2', 'testSystemId'].includes(field.name)).every(field => !field.hidden && !field.readonly));
 });
 
-test('hosted isometric form files: three PDF inputs on Add, one on Edit with the ITP catalog note; documents are saved under the drawing revision', () => {
-  assert.deepEqual(isoFiles(false).map(input => input.label), ['Isometric', 'ITP document', 'ITP document Field']);
-  assert.deepEqual(isoFiles(true).map(input => input.label), ['Isometric']);
-  assert.equal(ISO_EDIT_FILES_NOTE, 'ITP PDFs are managed in the ITP catalog. Select ITPs above; the latest revision is synced automatically.');
-  assert.deepEqual(isoFiles(false).map(input => isoDocumentType(input.kind, { revNo: '2', itpRevNo: '', itp2RevNo: '1' })), ['ISO revision 2', 'ITP', 'ITP 2 revision 1']);
+test('hosted isometric forms upload the drawing and use the ITP register for ITP documents', () => {
+  assert.deepEqual(ISO_FILES.map(input => input.label), ['Isometric']);
+  assert.match(ISO_ITP_CATALOG_NOTE, /PDF revisions in the ITP register/);
+  assert.deepEqual(ISO_FILES.map(input => isoDocumentType(input.kind, { revNo: '2' })), ['ISO revision 2']);
   assert.equal(pdfFileError('drawing.pdf'), ''); assert.equal(pdfFileError('drawing.png'), 'Choose a PDF file.');
 });
 

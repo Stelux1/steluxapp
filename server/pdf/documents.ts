@@ -41,6 +41,8 @@ export interface PdfRequest {
 export interface PdfProjectRequest extends Omit<PdfRequest, 'iso'> {
   /** The chosen project, or null for all projects. */
   project: Row | null;
+  /** The readable drawing, when a project document is generated inside an ISO Book. */
+  iso?: Row;
   /** The main project (site) of the chosen project, or the one given; null when none. Read without account permissions (settings only). */
   site: Row | null;
 }
@@ -156,7 +158,7 @@ export const PDF_DOCUMENTS: AnyPdfDefinition[] = [
   lisl('lisl', 'LISL Report', 'a4', ''),
   lisl('lisl-a3', 'LISL Report (A3)', 'a3', '-A3'),
   lisl('lisl-blank', 'Blank LISL template', 'blank', '-template'),
-  ownerLisl('lisl-gu', 'LISL Report [GU]', '-GU', lislGuPdf),
+  ownerLisl('lisl-gu', 'LISL Report', '-GU', lislGuPdf),
   ownerLisl('lisl-mv', 'LISL Report [MV]', '-MV', lislMvPdf),
   ownerLisl('lisl-gu-rev2', 'LISL Report [GU Rev 2]', '-GU-Rev2', input => lislGuRevPdf(input, 2)),
   ownerLisl('lisl-gu-rev3', 'LISL Report [GU Rev 3]', '-GU-Rev3', input => lislGuRevPdf(input, 3)),

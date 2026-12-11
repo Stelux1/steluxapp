@@ -32,8 +32,9 @@
 .iso-punch { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 12px; }
 .iso-punch .iso-facts { grid-template-columns: 1fr; }
 .iso-punch .iso-hint { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; margin: 0; }
-.iso-punch .iso-punch-progress { margin: 0; }
-.iso-punch .iso-punch-progress select { width: 100%; min-height: 36px; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; background: #fff; font-size: 13px; }
+.iso-punch-progress { display: grid; gap: 6px; font-size: 13px; }
+.iso-punch-progress > div:first-child { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.iso-punch-progress > div:first-child span { color: var(--muted); }
 .iso-overdue { color: #b65c55; }
 @media (max-width: 1100px) { .punch-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 760px) {

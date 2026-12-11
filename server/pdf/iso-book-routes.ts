@@ -135,7 +135,7 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
         return inScope(account, () => {
           if (definition.scope === 'project') {
             if (!project) throw new AppError(404, 'This project could not be found.');
-            return definition.build({ store, documents, user: account, rows: forReport(account, ''), query, now, publicOrigin, origin, project, site: environment.site(project.siteId) ?? null });
+            return definition.build({ store, documents, user: account, rows: forReport(account, ''), query, now, publicOrigin, origin, project, iso: own.isometrics?.find(row => row.id === iso.id), site: environment.site(project.siteId) ?? null });
           }
           // A document of its own record prints only what traces back to this isometric (and its project).
           if (definition.scope === 'scoped') return definition.build({ store, documents, user: account, rows: forReport(account, definition.report), query, now, isometrics: [iso], isoIds: new Set([iso.id]), projectIds: new Set(project ? [project.id] : []) });

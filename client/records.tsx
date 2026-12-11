@@ -1,3 +1,4 @@
+import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CertificationIndexButton } from './pdf-certification-button.tsx';
 import { CertificateFileLink, CertificationActions, useCertificationPage } from './certifications.tsx';
@@ -97,7 +98,14 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
   const filtered = useMemo(() => {
     const query = q.toLowerCase().trim();
     return (rows[resourceKey] || []).filter(row => (tab === 'all' || (tab === 'archived' ? row._archived : !row._archived)) && (!(hosted && resourceKey === 'users' && tab === 'active') || accountListed(row, inactive)) && (!query || def.fields.filter(f => f.type !== 'password').some(f => String(getValue(row, f.name) ?? '').toLowerCase().includes(query))) && Object.entries(filters).every(([key, value]) => !value || (key === '_projectId' ? (resourceKey==='orders'?orderProjectIds(rows,row.id).includes(String(value)):resourceKey==='wps'?availableWps(rows,row,String(value)):resourceKey==='certifications'||resourceKey==='welding_wires'?linkedToProject(row,rows[resourceKey==='certifications'?'certificate_projects':'wire_projects']||[],resourceKey==='certifications'?'certificateId':'wireId',String(value)):rowProject(resourceKey, row, rows) === value) : key === '_from' ? String(row.date || row._createdAt) >= String(value) : key === '_to' ? String(row.date || row._createdAt).slice(0, 10) <= String(value) : String(def.fields.find(f => f.name === key)?.legacy ? getValue(row, key) : row[key]) === String(value))))
-      .sort((a, b) => { const av = getValue(a, sort.field), bv = getValue(b, sort.field); return (typeof av === 'number' && typeof bv === 'number' ? av - bv : String(av ?? '').localeCompare(String(bv ?? ''), 'en', { numeric: true })) * sort.direction; });
+      .sort((a, b) => {
+        const left = getValue(a, sort.field), right = getValue(b, sort.field);
+        if (sort.field === 'name' && ['spools', 'spool_names'].includes(resourceKey)) return compareSpoolNames(left, right) * sort.direction;
+        const order = typeof left === 'number' && typeof right === 'number'
+          ? left - right
+          : String(left ?? '').localeCompare(String(right ?? ''), 'en', { numeric: true });
+        return order * sort.direction;
+      });
   }, [rows, resourceKey, q, tab, inactive, filters, sort]);
   const pages = Math.max(1, Math.ceil(filtered.length / size)); const currentPage = Math.min(page, pages - 1); const shown = filtered.slice(currentPage * size, (currentPage + 1) * size);
   const selectedRows = (rows[resourceKey] || []).filter(r => selected.includes(r.id));

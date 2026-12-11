@@ -24,7 +24,7 @@ const PASSWORD = 'Pdf-Test-Password';
 const RW = 'Read & write', NONE = 'No access';
 const ACTOR = { id: 'test', name: 'test' };
 const FORMS = [
-  { key: 'lisl-gu', label: 'LISL Report [GU]', size: [842, 595] },
+  { key: 'lisl-gu', label: 'LISL Report', size: [1191, 842] },
   { key: 'lisl-mv', label: 'LISL Report [MV]', size: [1191, 842] },
   { key: 'lisl-gu-rev2', label: 'LISL Report [GU Rev 2]', size: [842, 595] },
   { key: 'lisl-gu-rev3', label: 'LISL Report [GU Rev 3]', size: [842, 595] },
@@ -66,7 +66,7 @@ test('all four PDFs keep their standalone endpoints and LISL access rules', () =
   for (const form of FORMS) {
     assert.equal((PDF_DOCUMENTS.find(document => document.key === form.key) as { report?: string } | undefined)?.report, 'lisl', form.key);
     assert.equal(PDF_DOCUMENTS.find(document => document.key === form.key)?.title, form.label);
-    assert.deepEqual(PDF_MENU.filter(item => item.key === form.key).map(item => [item.label, item.report]), []);
+    assert.deepEqual(PDF_MENU.filter(item => item.key === form.key).map(item => [item.label, item.report]), form.key === 'lisl-gu' ? [[form.label, 'lisl']] : []);
   }
 });
 

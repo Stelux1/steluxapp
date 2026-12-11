@@ -115,9 +115,16 @@ export interface LislEntry {
   /** Two printed lines (side 1, side 2) of material and certificate data. */
   attest: [string, string];
 }
-export interface LislModel {
-  iso: Row; project?: Row; site?: Row;
-  client: string; revision: string; testSystem: string;
+export interface LislHeaderData {
+  iso?: Row;
+  project?: Row;
+  client: string;
+  revision: string;
+  testSystem: string;
+}
+export interface LislModel extends LislHeaderData {
+  iso: Row;
+  site?: Row;
   entries: LislEntry[];
 }
 const text = (value: unknown) => String(value ?? '').trim();
@@ -149,13 +156,21 @@ export function lislModel(rows: Record<string, Row[]>, isoId: string, type: Lisl
     const attest = [1, 2].map(side => text(find('certifications', weld[`certificate${side}Id`])?.name)) as [string, string];
     return { weld, values, weldType: find('weld_types', weld.typeId), ndt: lislNdtCells(weld, rows.inspection_results || [], rows.inspection_requests || [], processName), attest };
   });
-  return { iso, project, site, client: text(find('companies', project?.companyId)?.name), revision: currentRevision(rows, iso.id, 'ISO'), testSystem: text(find('test_systems', iso.testSystemId)?.name), entries };
+  return { ...lislHeaderData(rows, iso, project), iso, site, entries };
 }
 
 // ----- header data -----------------------------------------------------------------------------------------------
+export function lislHeaderData(rows: Record<string, Row[]>, iso?: Row, project?: Row): LislHeaderData {
+  return {
+    iso, project,
+    client: text(rows.companies?.find(row => row.id === project?.companyId)?.name),
+    revision: iso ? currentRevision(rows, iso.id, 'ISO') : '',
+    testSystem: text(rows.test_systems?.find(row => row.id === iso?.testSystemId)?.name),
+  };
+}
 export interface LabelValueItem { label: string; value: string }
 /** Client / project block (left of the header). */
-export const lislClientBlock = (model: LislModel): LabelValueItem[] => [
+export const lislClientBlock = (model: LislHeaderData): LabelValueItem[] => [
   { label: 'Client', value: model.client }, { label: 'Intern prj. no.', value: text(model.project?.internnumber) },
   { label: 'Extern prj. no.', value: text(model.project?.externnumber) }, { label: 'Project description', value: text(model.project?.description) },
 ];
@@ -168,12 +183,12 @@ export function lislAcceptanceLabels(model: LislModel, companyName = ''): [strin
   return [text(site?.lislField1) || text(companyName) || 'Company', text(site?.lislField2) || model.client || 'Client', text(site?.lislField3) || 'NoBo'];
 }
 /** The grey isometric box in row order for three columns (column 1: isometric, 2: compliance, 3: technical). */
-export function lislIsoBox(model: LislModel): LabelValueItem[] {
+export function lislIsoBox(model: LislHeaderData): LabelValueItem[] {
   const iso = model.iso;
   const columns = [
-    [{ label: 'Iso number', value: `${text(iso.isoNo)}${model.revision ? ` Rev. ${model.revision}` : ''}` }, { label: 'ITP No', value: text(iso.itpNo) }, { label: 'Asset tag', value: text(iso.assetTag) }, { label: 'Drawing no.', value: text(iso.drawingNo) }],
-    [{ label: 'NoBo', value: yes(iso.noBo) }, { label: 'NoBo Reg. no.', value: text(iso.noBoReg) }, { label: 'PED Cat.-Mod', value: text(iso.ped) }, { label: 'X Ray %', value: text(iso.xRay) }],
-    [{ label: 'PWHT', value: yes(iso.pwht) }, { label: 'Piping class', value: text(iso.pipingClass) }, { label: 'Test pressure', value: text(iso.testPressure) }, { label: 'Test system', value: model.testSystem }],
+    [{ label: 'Iso number', value: `${text(iso?.isoNo)}${model.revision ? ` Rev. ${model.revision}` : ''}` }, { label: 'ITP No', value: text(iso?.itpNo) }, { label: 'Asset tag', value: text(iso?.assetTag) }, { label: 'Drawing no.', value: text(iso?.drawingNo) }],
+    [{ label: 'NoBo', value: yes(iso?.noBo) }, { label: 'NoBo Reg. no.', value: text(iso?.noBoReg) }, { label: 'PED Cat.-Mod', value: text(iso?.ped) }, { label: 'X Ray %', value: text(iso?.xRay) }],
+    [{ label: 'PWHT', value: yes(iso?.pwht) }, { label: 'Piping class', value: text(iso?.pipingClass) }, { label: 'Test pressure', value: text(iso?.testPressure) }, { label: 'Test system', value: model.testSystem }],
   ];
   return columns[0].flatMap((_, row) => columns.map(column => column[row]));
 }

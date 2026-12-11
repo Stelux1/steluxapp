@@ -99,7 +99,12 @@ test('delete refusal, latest revision and the import plan', () => {
     row('i3', { itpNo2: '222222', xRay: '20' }), row('i4', { itpNo: 'S-1' }), row('i5', { itpNo: '333', itpNo2: '333' }),
   ], itps);
   assert.deepEqual(plan.create, [{ number: '333', scope: 'Shop', ndtPercent: null, revision: '' }, { number: '111111', scope: 'Shop', ndtPercent: 14, revision: '2' }, { number: '222222', scope: 'Field', ndtPercent: null, revision: '' }]);
-  assert.deepEqual(plan.link.map(link => `${link.isoId}.${link.field}`), ['i1.itpId', 'i1.itp2Id', 'i2.itpId', 'i3.itp2Id', 'i5.itpId']);
+  assert.deepEqual(plan.link.map(link => `${link.isoId}.${link.field}`), ['i1.itpId', 'i1.itp2Id', 'i2.itpId', 'i3.itp2Id', 'i4.itpId', 'i5.itpId']);
+  assert.equal(plan.link.find(link => link.isoId === 'i4')?.itpId, shop.id);
+  const conflict = importFromIsometrics([row('a', { itpNo: 'B-2' }), row('b', { itpNo2: 'B-2' }), row('c', { itpNo: 'S-1', itpRevNo: '5' })], [{ ...shop, revision: '1' }]);
+  assert.deepEqual(conflict.create, []);
+  assert.deepEqual(conflict.link, []);
+  assert.deepEqual(conflict.review.map(slot => slot.isoId), ['a', 'b', 'c']);
 });
 
 // ----- HTTP (hosted profile) ----------------------------------------------------------------------------------------
@@ -198,6 +203,22 @@ test('Link ITP on the server: Shop+Field sets ITP No and clears ITP No 2, Field 
   assert.equal((await f.request('/records/isometrics/iso-10', { method: 'PUT', data: { itpId: fieldOnly.id, _version: stale._version } })).status, 422);
 });
 
+test('new isometrics take the catalog ITP number, revision and X Ray % from the matching slots', async t => {
+  const f = await fixture(t);
+  const shop = await f.request('/itps', { method: 'POST', data: pdf({ number: 'ITP-NEW-S', scope: 'Shop', ndtPercent: '14', revNo: '2' }) });
+  const field = await f.request('/itps', { method: 'POST', data: pdf({ number: 'ITP-NEW-F', scope: 'Field', ndtPercent: '25', revNo: '3' }) });
+  assert.equal(shop.status, 201);
+  assert.equal(field.status, 201);
+  const itpId = (await json(shop)).record.id, itp2Id = (await json(field)).record.id;
+  const drawing = { isoNo: 'ITP-NEW-ISO', projectId: 'project-skid', itpId, itp2Id };
+  const invalid = await f.request('/records/isometrics', { method: 'POST', data: { ...drawing, itpId: itp2Id } });
+  assert.equal(invalid.status, 422);
+  const created = await f.request('/records/isometrics', { method: 'POST', data: drawing });
+  assert.equal(created.status, 201, await created.clone().text());
+  const r = (await json(created)).record as Row;
+  assert.deepEqual([r.itpId, r.itp2Id, r.itpNo, r.itpNo2, r.itpRevNo, r.itp2RevNo, r.xRay], [itpId, itp2Id, 'ITP-NEW-S', 'ITP-NEW-F', '2', '3', '14']);
+});
+
 test('deleting an ITP linked to an isometric is refused; unlinked it can be deleted; Import from isometrics creates and links; a reader cannot write', async t => {
   const f = await fixture(t);
   const itp = f.store.get('itps', 'itp-01');
@@ -214,7 +235,7 @@ test('deleting an ITP linked to an isometric is refused; unlinked it can be dele
   assert.ok(result.created >= 1, JSON.stringify(result));
   const created = f.store.list('itps').find(row => row.number === 'ITP-04')!;
   assert.deepEqual([created.scope, f.store.get('isometrics', 'iso-10').itpId], ['Shop', created.id]);
-  assert.deepEqual(await json(await f.request('/itps/import-from-isometrics', { method: 'POST', data: {} })), { created: 0, linked: 0 });   // safe to repeat
+  assert.deepEqual(await json(await f.request('/itps/import-from-isometrics', { method: 'POST', data: {} })), { created: 0, linked: 0, ...(result.review ? { review: result.review } : {}) });   // safe to repeat
   // A reader of the register cannot add, upload, link or import.
   await f.reader();
   assert.equal((await f.request('/itps', { method: 'POST', data: pdf({ number: 'ITP-R', revNo: '0' }) })).status, 403);

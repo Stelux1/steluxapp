@@ -154,8 +154,8 @@ export const dataLislUrl = (iso: Row) => `/welding/lisl?${new URLSearchParams({ 
 
 // ----- Add new (Edit isometric) -----------------------------------------------------------------------------------------
 
-/** What Add new takes from the form: the header fields (the project-bound assignments, progress and phases start empty, as in a copy). */
-export const HEADER_LEFT_OUT = ['projectId', 'testSystemId', 'fieldPackageId', 'itpId', 'itp2Id'];
+/** What Add new takes from the form: the header fields (test system, field package, progress and phases start empty). */
+export const HEADER_LEFT_OUT = ['projectId', 'testSystemId', 'fieldPackageId', 'itpNo', 'itpNo2', 'itpRevNo', 'itp2RevNo'];
 /**
  * Fields only the server sets, never Add new or a copy (sec1-006): Prefab / Field completion (complete-phase and release,
  * `COMPLETION_FIELDS` of shared/iso-status.ts), X Ray % (from the linked ITP) and the punch progress.

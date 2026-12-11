@@ -307,7 +307,7 @@ export function wpsDiameterErrors(site: SiteLike, weld: Values, wps: Values | un
   return { wpsId: `WPS ${text(wps.name)} covers ${wpsRangeText(wps)}, not the diameter ${diameter.label} (${diameter.inch} inch).` };
 }
 /** An active welder, or one the form already holds (kept so an edit still shows who welded). */
-const activeWelder = (welder: Row, keep: unknown[]) => !welder._archived && (welder.status !== 'Inactive' || keep.includes(welder.id));
+const activeWelder = (welder: Row, keep: unknown[]) => welder.isFitter !== true && !welder._archived && (welder.status !== 'Inactive' || keep.includes(welder.id));
 /**
  * The welders Welder 1-4 offer once a WPS is chosen, in the catalog's own order (creation order; the rows arrive in it).
  * Nothing is offered before a WPS is chosen. With "Validation on WPS" off every active welder is offered; with it on only

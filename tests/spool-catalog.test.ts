@@ -69,13 +69,15 @@ test('weld-iso-welds-037: the Spool list = catalog names enabled on the main pro
   // Project P: iso A uses Spool J, iso B uses SP01 and its own legacy spool "B-OWN"; project Q (other) uses SP14.
   const spools = [row('s1', { isoId: 'A', name: 'Spool J' }), row('s2', { isoId: 'B', name: 'SP01' }), row('s3', { isoId: 'B', name: 'B-OWN' }), row('s4', { isoId: 'A', name: 'SP22', _archived: true })];
   const names = (siteId: string, isoId: string, list = spools) => spoolOptionsForIso(catalog, on(siteId), list, isoId).map(option => option.name);
-  assert.deepEqual(names('site-a', 'A'), ['SP14', 'SP22', 'Spool J'], 'iso A: SP01 is used on iso B of the project; one SP22 for the duplicates; names in name order (A, B, C ... SP2 before SP10); archived names and spools do not count');
-  assert.deepEqual(names('site-a', 'B'), ['SP01', 'SP14', 'SP22', 'B-OWN'], 'iso B: Spool J is used on iso A; its own spools stay offered, catalog or not');
+  assert.deepEqual(names('site-a', 'A'), ['SP14', 'SP22', 'Spool J'], 'iso A: SP01 is used on iso B of the project; one SP22 for the duplicates; names in name order (A, B, C ... SP10 before SP2); archived names and spools do not count');
+  assert.deepEqual(names('site-a', 'B'), ['B-OWN', 'SP01', 'SP14', 'SP22'], 'iso B: Spool J is used on iso A; its own spools stay offered, catalog or not');
   assert.deepEqual(names('site-a', 'C'), ['SP14', 'SP22'], 'a new isometric of the project');
   assert.deepEqual(names('site-a', 'Q1', []), ['SP01', 'SP14', 'SP22', 'Spool J'], 'an isometric of another project: every enabled name');
   assert.deepEqual(names('site-b', 'Q1', []), ['SP01', 'SP22'], 'a name switched off on site B is not offered there');
-  assert.deepEqual(names('site-b', 'A'), ['SP22', 'Spool J'], 'a name used on this isometric stays offered even when switched off (after the enabled names)');
+  assert.deepEqual(names('site-b', 'A'), ['SP22', 'Spool J'], 'a name used on this isometric stays offered even when switched off');
   assert.deepEqual(spoolOptionsForIso(catalog, on('site-a'), spools, 'B').find(option => option.name === 'SP01'), { name: 'SP01', spoolId: 's2' }, 'the isometric\'s own spool record');
+  const mixed = [row('p2', { name: 'SP2' }), row('p10', { name: 'SP10' }), row('a', { name: 'A' })];
+  assert.deepEqual(spoolOptionsForIso(mixed, () => true, [], 'C').map(option => option.name), ['A', 'SP10', 'SP2']);
   // The refusals behind the list (server side).
   assert.equal(spoolChoiceError('SP14', catalog, on('site-a'), spools, 'A'), '');
   assert.equal(spoolChoiceError('SP01', catalog, on('site-a'), spools, 'A'), SPOOL_CHOICE_MESSAGES.usedElsewhere);

@@ -38,7 +38,7 @@
 .has-core:not(.sidebar-collapsed) .pilot-nav-group > summary .nav-group-title svg { width: 16px; height: 16px; color: var(--core-text); opacity: .95; }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group > summary > svg:last-child { opacity: .45; }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group[open] > summary { color: #fff; }
-.has-core:not(.sidebar-collapsed) .pilot-nav-group .sub-nav-item { margin: 1px 0; padding: 6px 10px 6px 42px; min-height: 29px; border-left: 0; border-radius: 6px; font-size: 11.5px; color: var(--core-soft); }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group .sub-nav-item { margin: 1px 0; padding: 6px 10px 6px 34px; min-height: 29px; border-left: 0; border-radius: 6px; font-size: 11.5px; color: var(--core-soft); }
 .has-core:not(.sidebar-collapsed) .pilot-nav-group .sub-nav-item:hover { background: #ffffff0d; color: #fff; }
 .has-core:not(.sidebar-collapsed) .sidebar .pilot-nav-group .sub-nav-item.active, .has-core:not(.sidebar-collapsed) .sidebar .nav-item.active { position: relative; border-radius: 6px; font-weight: 700; color: #fff; background: color-mix(in srgb, var(--module-color) 30%, var(--core-navy)); box-shadow: none; }
 .has-core:not(.sidebar-collapsed) .sidebar .pilot-nav-group .sub-nav-item.active::before, .has-core:not(.sidebar-collapsed) .sidebar .nav-item.active::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; border-radius: 6px 0 0 6px; background: var(--module-color); }
@@ -69,6 +69,9 @@
 .pilot-nav-section > summary:hover { background: #ffffff0d; color: #fff; }
 .pilot-nav-section > summary svg { flex-shrink: 0; opacity: .65; }
 .pilot-nav-section[open] > summary svg { transform: rotate(180deg); }
-.pilot-nav-group .pilot-nav-section > summary { padding-inline-start: 32px; }
-.nav-flyout .pilot-nav-section .sub-nav-item { padding-inline-start: 22px; }
+.pilot-nav-section { margin: 2px 0 3px 14px; padding-inline-start: 9px; border-inline-start: 1px solid var(--core-line); }
+.pilot-nav-group .pilot-nav-section { margin-inline-start: 34px; }
+.pilot-nav-section > summary { padding-inline-start: 11px; }
+.has-core:not(.sidebar-collapsed) .pilot-nav-group .pilot-nav-section .sub-nav-item,
+.nav-flyout .pilot-nav-section .sub-nav-item { padding-inline-start: 25px; }
 .pilot-nav-empty { cursor: default; }

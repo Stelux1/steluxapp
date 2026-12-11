@@ -1,7 +1,7 @@
 import { box, columns, GREY_FILL, GREY_LINE, imageBlock, labelValueGrid, lineHeight, spacer, stack, textBlock, type Block, type Cell, type EmbeddedImage, type Canvas, type PdfBuilder, type PageSetup, type TableSpec } from './engine.ts';
 import { renderDocument } from './document.ts';
 import type { CompanyForDocuments } from './company.ts';
-import { lislAcceptanceLabels, lislClientBlock, lislColumns, lislIsoBox, lislRowCells, type LislModel, type LislOptions } from '../../shared/pdf-lisl.ts';
+import { lislAcceptanceLabels, lislClientBlock, lislColumns, lislIsoBox, lislRowCells, type LislHeaderData, type LislModel, type LislOptions } from '../../shared/pdf-lisl.ts';
 
 export type LislVariant = 'a4' | 'a3' | 'blank';
 export interface LislSignature { content: Uint8Array; name: string; nameUnder: boolean }
@@ -13,8 +13,9 @@ export interface LislPdfInput {
   generatedAt: Date;
 }
 const MM = 72 / 25.4;
+export const LISL_BLANK_PAGE: PageSetup = { size: 'A4', orientation: 'landscape', margins: { left: 22, right: 22 } };
 /** Rows of the blank template: enough to fill a page above the acceptance boxes. */
-export const BLANK_ROWS = 21;
+export const BLANK_ROWS = 10;
 
 /** Acceptance box: a title and three lines (company, Client, NoBo), each with a signature line and "Date:". */
 function acceptanceBox(title: string, labels: string[], signature: EmbeddedImage | null, signatureName: string | null): Block {
@@ -52,22 +53,29 @@ function signatureLine(label: string, signature: EmbeddedImage, name: string | n
 }
 const companyBlock = (company: CompanyForDocuments['company']): Block => stack([textBlock(company.name, { size: 8.5, font: 'bold' }), ...company.addressLines.map(line => textBlock(line, { size: 7.5 })), ...(company.phone ? [textBlock(`Tel. ${company.phone}`, { size: 7.5 })] : [])]);
 
-/** LISL Report (A4 portrait), LISL Report (A3 landscape) and the blank template (A4, empty rows). */
+/** Title, company identity and drawing metadata shared by the blank LISL and Certification Index. */
+export async function lislReportHeader(pdf: PdfBuilder, title: string, data: LislHeaderData, company: CompanyForDocuments | null): Promise<Block> {
+  const logo = company?.logo ? await pdf.embedImage(company.logo) : null;
+  const titleBlock = textBlock(title, { size: 13, font: 'bold' });
+  const logoHeight = (company?.company.logoHeightMm ?? 18) * MM;
+  const top = logo ? columns([{ block: titleBlock, width: { fill: 1 } }, { block: imageBlock(logo, 170, logoHeight, 'right'), width: 170 }]) : titleBlock;
+  const client = labelValueGrid(lislClientBlock(data), { columns: 1, labelShare: 0.3, size: 7.5 });
+  const parties = company ? columns([{ block: client, width: { fill: 1 } }, { block: companyBlock(company.company), width: { fill: 1 } }], 14) : client;
+  const drawing = labelValueGrid(lislIsoBox(data), { columns: 3, size: 7.5, labelShare: 0.42 });
+  return stack([top, spacer(5), parties, spacer(5), box(drawing, { fill: GREY_FILL, stroke: GREY_LINE, padding: 4 }), spacer(6)]);
+}
+
+/** LISL Report (A4 portrait), LISL Report (A3 landscape) and the blank template (A4 landscape). */
 export async function lislPdf(input: LislPdfInput) {
   const { model, options, variant, company, signature } = input, a3 = variant === 'a3';
-  const page: PageSetup = a3 ? { size: 'A3', orientation: 'landscape', margins: { left: 24, right: 24 } } : { size: 'A4', orientation: 'portrait', margins: { left: 22, right: 22 } };
+  const page: PageSetup = a3 ? { size: 'A3', orientation: 'landscape', margins: { left: 24, right: 24 } } : variant === 'blank' ? LISL_BLANK_PAGE : { ...LISL_BLANK_PAGE, orientation: 'portrait' };
   const title = a3 ? 'LISL Report' : `ISO ${String(model.iso.isoNo ?? '')} - LISL Report`;
   const definition = {
     page, title, generatedAt: input.generatedAt,
     async layout(pdf: PdfBuilder) {
-      const logo = company?.logo ? await pdf.embedImage(company.logo) : null;
       const signatureImage = options.signaturePerPage && signature ? await pdf.embedImage(signature.content) : null;
       const signatureName = signature?.nameUnder ? signature.name : null;
-      const logoHeight = (company?.company.logoHeightMm ?? 18) * MM;
-      const top = logo ? columns([{ block: textBlock(title, { size: 13, font: 'bold' }), width: { fill: 1 } }, { block: imageBlock(logo, 170, logoHeight, 'right'), width: 170 }]) : textBlock(title, { size: 13, font: 'bold' });
-      const client = labelValueGrid(lislClientBlock(model), { columns: 1, labelShare: 0.3, size: 7.5 });
-      const parties = company ? columns([{ block: client, width: { fill: 1 } }, { block: companyBlock(company.company), width: { fill: 1 } }], 14) : client;
-      const header = stack([top, spacer(5), parties, spacer(5), box(labelValueGrid(lislIsoBox(model), { columns: 3, size: 7.5, labelShare: 0.42 }), { fill: GREY_FILL, stroke: GREY_LINE, padding: 4 }), spacer(6)]);
+      const header = await lislReportHeader(pdf, title, model, company);
       const columnSet = lislColumns(a3);
       const rows: Cell[][] = variant === 'blank' ? Array.from({ length: BLANK_ROWS }, () => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, columnSet, options.weldRecord));
       const table: TableSpec = { columns: columnSet.map(column => ({ header: column.header, width: column.width })), rows, size: a3 ? 6.5 : 6, headerSize: a3 ? 6.5 : 6, fit: 'truncate', minLines: 2, padding: 2.5 };

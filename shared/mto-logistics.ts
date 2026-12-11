@@ -1,3 +1,4 @@
+import { compareSpoolNames } from './spool-catalog.ts';
 import type { ActionDefinition, ActionField, Availability, PermissionVerb, Row } from './types.ts';
 import { materialIdentity, materialRecord, pickClaims, pickIssued, requirementExecution } from './materials.ts';
 import { priorityLabel } from './priority.ts';
@@ -377,10 +378,10 @@ export function spoolRows(rows: Record<string, Row[]>, filters: SpoolFilters = {
 }
 /** The default order of the Service request list: Last request ascending (spools without a request first), then ISO and spool. */
 const bySpoolList = (a: SpoolRow, b: SpoolRow) => requestRank(a.lastRequest).localeCompare(requestRank(b.lastRequest), 'en', { numeric: true })
-  || String(a.iso.isoNo).localeCompare(String(b.iso.isoNo), 'en', { numeric: true }) || String(a.spool.name).localeCompare(String(b.spool.name), 'en', { numeric: true });
+  || String(a.iso.isoNo).localeCompare(String(b.iso.isoNo), 'en', { numeric: true }) || compareSpoolNames(a.spool.name, b.spool.name);
 
 /** The options of the Spool filter: every spool name once. */
-export const spoolNames = (rows: Record<string, Row[]>) => [...new Set(active(rows, 'spools').map(row => String(row.name)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+export const spoolNames = (rows: Record<string, Row[]>) => [...new Set(active(rows, 'spools').map(row => String(row.name)))].sort(compareSpoolNames);
 /** The options of the Request filter: the numbers of the spool requests. */
 export const spoolRequestNumbers = (rows: Record<string, Row[]>) => [...new Set(active(rows, 'service_requests').filter(row => row.spoolId).map(row => String(row.number)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 
@@ -405,7 +406,7 @@ export function laydownContent(rows: Record<string, Row[]>, laydownId: string): 
   return active(rows, 'spools').filter(spool => spool.laydownId === laydownId && !spool.serviceCompanyId).flatMap(spool => {
     const iso = isos.get(String(spool.isoId)); if (!iso) return [];
     return [{ key: spool.id, spool, iso, projectId: String(iso.projectId), treatments: spoolTreatments(iso), services: servicesOf(rows, spool.id) }];
-  }).sort((a, b) => String(a.iso.isoNo).localeCompare(String(b.iso.isoNo), 'en', { numeric: true }) || String(a.spool.name).localeCompare(String(b.spool.name), 'en', { numeric: true }));
+  }).sort((a, b) => String(a.iso.isoNo).localeCompare(String(b.iso.isoNo), 'en', { numeric: true }) || compareSpoolNames(a.spool.name, b.spool.name));
 }
 /** The History of a laydown: one line for each time a spool was moved onto it, newest first. */
 export function laydownHistory(rows: Record<string, Row[]>, laydownId: string): LaydownLine[] {
@@ -613,7 +614,7 @@ export function serviceRequestDocumentData(rows: Record<string, Row[]>, request:
   /** A project is named by its internal project number, as everywhere in the pilots. */
   const projectName = (id: unknown) => String(projects.get(String(id))?.internnumber ?? '');
   const entries = records.flatMap(record => { const spool = spools.get(String(record.spoolId)); const iso = spool && isos.get(String(spool.isoId)); return spool && iso ? [{ spool, iso }] : []; })
-    .sort((a, b) => natural(projectName(a.iso.projectId), projectName(b.iso.projectId)) || natural(a.iso.isoNo, b.iso.isoNo) || natural(a.spool.name, b.spool.name));
+    .sort((a, b) => natural(projectName(a.iso.projectId), projectName(b.iso.projectId)) || natural(a.iso.isoNo, b.iso.isoNo) || compareSpoolNames(a.spool.name, b.spool.name));
   for (const { spool, iso } of entries) {
     const projectId = String(iso.projectId); const project = projectName(projectId);
     const group = groups.get(projectId) || { projectId, project, lines: [], isoIds: [] };

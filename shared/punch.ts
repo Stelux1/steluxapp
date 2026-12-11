@@ -170,6 +170,7 @@ export const hasPunchProgress = (iso: Row) => progressPercent(iso) !== null;
 export const punchProgressLabel = (iso: Row) => { const percent = progressPercent(iso); return percent === null ? '' : `${percent}%`; };
 
 export interface PunchCounts {
+  progress: { completed: number; total: number; percent: number | null };
   prePunchOpen: number; prePunchFinished: number; punchOpen: number; punchFinished: number; overdue: number; blocking: number;
   /** Whether the phase is Passed (derived, see `punchPhasePassed`). */
   prePunchPassed: boolean; punchPassed: boolean;
@@ -178,7 +179,12 @@ export interface PunchCounts {
 }
 /** Counts of the items of one isometric for its status card. Passed (derived over these items) and removed items are not counted. */
 export function punchCounts(items: Row[], today = punchToday()): PunchCounts {
-  const counts: PunchCounts = { prePunchOpen: 0, prePunchFinished: 0, punchOpen: 0, punchFinished: 0, overdue: 0, blocking: 0, prePunchPassed: false, punchPassed: false, prePunchWarn: 0, punchWarn: 0 };
+  const active = counted(items);
+  const completed = active.filter(row => punchWorkStatus(row) === 'Finished').length;
+  const total = active.length;
+  const percent = total === 0 ? null : completed === total ? 100 : Math.min(99, Math.round(100 * completed / total));
+  const progress = { completed, total, percent };
+  const counts: PunchCounts = { progress, prePunchOpen: 0, prePunchFinished: 0, punchOpen: 0, punchFinished: 0, overdue: 0, blocking: 0, prePunchPassed: false, punchPassed: false, prePunchWarn: 0, punchWarn: 0 };
   for (const row of live(withPunchPhases(items))) {
     const status = punchStatus(row), pre = punchKind(row) === 'Pre-punch';
     if (status === 'Open') { if (pre) counts.prePunchOpen++; else counts.punchOpen++; if (isOverdue(row, today)) counts.overdue++; if (isBlockingCategory(row.category)) counts.blocking++; }

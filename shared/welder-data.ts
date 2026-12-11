@@ -44,6 +44,8 @@ export const WELDERCARD_LISTS = [
 export type WelderCardListKey = typeof WELDERCARD_LISTS[number]['key'];
 export const WELDERCARD_LIST_KEYS: string[] = WELDERCARD_LISTS.map(list => list.key);
 /** The page of the seven lists (gear button on Welders). */
+export const FITTERS_PATH = '/welding/fitters';
+
 export const WELDERCARD_PATH = '/welding/weldercard-settings';
 /** The welder card's add row and table: list, add-row label and column header, in the reference's order (it differs from the settings order). */
 export const WELDERCARD_LINE_COLUMNS: { list: WelderCardListKey; label: string; header: string }[] = [
@@ -74,7 +76,7 @@ const names = (value: string) => value.split(' ');
 export const WELDER_DATA_PAGES: Record<string, string[]> = {
   // User form: the application blocks in the reference order, MTO Pilot first (the other fields keep their order).
   users: ['name', 'email', 'profileId', 'active', 'password', 'title', 'address', 'phone', 'companyId', 'mtoEnabled', 'mtoProfileId', 'mtoSiteScope', 'mtoSiteIds', 'mtoSiteProfiles', 'weldEnabled', 'weldProfileId', 'weldSiteScope', 'weldSiteIds', 'weldSiteProfiles'],
-  welders: names('number name welderCode companyId roleId status currentlyOn globallyDeployable combination welder1Id welder2Id address zip residence phone email dob description siteIds customIds'),
+  welders: names('isFitter number name welderCode companyId roleId status currentlyOn globallyDeployable combination welder1Id welder2Id address zip residence phone email dob description siteIds customIds'),
   roles: names('name abbreviation maxTasks leadRole'),
   certificate_types: names('name abbreviation'),
   welder_customs_catalog: names('name abbreviation diameterFrom diameterTo wtFrom wtTo'),

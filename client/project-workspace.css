@@ -102,10 +102,17 @@
 .iso-strips > * { margin-bottom: 0; }
 .iso-workspace .iso-strips .iso-flanges { padding: 6px 14px; margin-bottom: 0; }
 .iso-workspace .iso-strips .iso-wdi-panel { margin-bottom: 0; }
-.iso-wdi-link { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px 16px; padding: 8px 14px; color: var(--ink); font-size: 13px; text-decoration: none; }
-.iso-wdi-link:hover { border-color: var(--module-color); }
-.iso-wdi-link > span { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-.iso-wdi-link svg { color: var(--module-color); }
+.iso-wdi-inline { padding: 9px 14px; }
+.iso-wdi-inline .wdi-progress-heading { margin-bottom: 5px; }
+.iso-wdi-inline .wdi-totals { margin-top: 7px; }
+.iso-wdi-inline .wdi-totals dt { margin-bottom: 2px; }
+.iso-wdi-inline .wdi-totals dd { font-size: 15px; }
+.iso-wdi-inline .wdi-totals dd small { display: inline; }
+.iso-wdi-inline .wdi-missing { margin: 4px 0 0; }
+@media (min-width: 960px) {
+  .iso-workspace-lisl .iso-strips { grid-template-columns: 1fr auto; align-items: start; }
+}
+
 
 /* Options → Spools / Drawing documents (Weld Core). */
 .iso-listing-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }

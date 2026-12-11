@@ -49,7 +49,7 @@ export function hostedProjectResource(resource: Resource): Resource {
 
 /** Labels of the reference (the same in Add and Edit); the Memo label differs, see `isometricFormFields`. */
 export const ISO_FORM_LABELS: Record<string, string> = {
-  isoNo: 'Iso number', irn: 'IRN', revNo: 'Revision number', itpId: 'ITP No', itp2Id: 'ITP Field', assetTag: 'Asset tag', drawingNo: 'Drawing no. 1', date: 'Date',
+  isoNo: 'Iso number', irn: 'IRN', revNo: 'Revision number', itpId: 'ITP Shop', itp2Id: 'ITP Field', assetTag: 'Asset tag', drawingNo: 'Drawing no. 1', date: 'Date',
   noBoReg: 'NoBo Reg. no.', noBoSerial: 'NoBo serial', pipingClass: 'Piping class', testPressure: 'Test pressure', testSystemId: 'Test system', testMedium: 'Test medium',
   xRay: 'X Ray %', ndtnorm: 'NDT norm', ped: 'PED Cat.-Mod', nomDiameter: 'Nom. diameter', material: 'Material', paintSpec: 'Paint spec.', ral: 'RAL',
   insulation: 'Insulation', elevation: 'Elevation', xaxis: 'X axis', yaxis: 'Y axis', zone: 'Zone / Area', priority: 'Priority', chemicalClean: 'Chemical clean',
@@ -73,11 +73,8 @@ export const ISO_READONLY_HINTS: Record<string, string> = {
 };
 export const ISO_TEST_SYSTEM_READONLY = 'The test system is assigned in the Hydrotest release. It cannot be changed here.';
 export const ISO_MEMO_LABEL = { add: 'Memo', edit: 'Instructions for field personnel' };
-/** The three PDF inputs of Add isometric, and the one of Edit isometric, with the document each is saved as. */
-export const ISO_ADD_FILES = [{ name: 'fileiso', label: 'Isometric', kind: 'ISO' }, { name: 'fileitp', label: 'ITP document', kind: 'ITP' }, { name: 'fileitp2', label: 'ITP document Field', kind: 'ITP 2' }] as const;
-export const ISO_EDIT_FILES = [ISO_ADD_FILES[0]] as const;
-export const ISO_EDIT_FILES_NOTE = 'ITP PDFs are managed in the ITP catalog. Select ITPs above; the latest revision is synced automatically.';
-export const isoFiles = (editing: boolean) => editing ? ISO_EDIT_FILES : ISO_ADD_FILES;
+export const ISO_FILES = [{ name: 'fileiso', label: 'Isometric', kind: 'ISO' }] as const;
+export const ISO_ITP_CATALOG_NOTE = 'Add ITPs and their PDF revisions in the ITP register, then select them here.';
 
 /** The isometrics resource of the hosted profile: reference labels, read-only test system and X Ray %, duplicates and phase flags hidden. */
 export function hostedIsometricResource(resource: Resource): Resource {
@@ -98,7 +95,12 @@ export function hostedIsometricResource(resource: Resource): Resource {
  */
 export function isometricFormFields<T extends { name: string; label?: string }>(fields: T[], record?: Record<string, unknown>): T[] {
   const sorted = sortBy(fields, record ? ISO_EDIT_ORDER : ISO_ADD_ORDER);
-  return sorted.map(field => field.name === 'description' ? { ...field, label: record ? ISO_MEMO_LABEL.edit : ISO_MEMO_LABEL.add } : field);
+  return sorted.map(field => {
+    if (field.name === 'itpId' || field.name === 'itp2Id') {
+      return { ...field, label: field.name === 'itpId' ? 'ITP Shop' : 'ITP Field', section: 'Identification', hidden: false };
+    }
+    return field.name === 'description' ? { ...field, label: record ? ISO_MEMO_LABEL.edit : ISO_MEMO_LABEL.add } : field;
+  });
 }
 
 /** The document type an uploaded PDF is saved under: the drawing's current revision when it has one (as the Documents tab does). */

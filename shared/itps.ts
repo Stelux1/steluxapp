@@ -146,9 +146,12 @@ export function isoWriteErrors(input: Record<string, unknown>, existing: Row | u
   const changed = (field: 'itpId' | 'itp2Id') => input[field] !== undefined && text(input[field]) !== text(existing?.[field]) && Boolean(text(input[field]));
   const next = { ...existing, ...input };
   const primary = linked(next, 'itpId', itps), secondary = linked(next, 'itp2Id', itps);
-  if (changed('itpId') && primary && itpScope(primary) === 'Field') errors.itpId = `ITP ${text(primary.number)} is a Field ITP. It belongs in ITP No 2.`;
-  if (changed('itp2Id') && secondary && itpScope(secondary) !== 'Field') errors.itp2Id = `ITP ${text(secondary.number)} is a ${itpScope(secondary)} ITP. ITP No 2 takes a Field ITP.`;
-  if ((changed('itpId') || changed('itp2Id')) && !errors.itp2Id && primary && secondary && itpScope(primary) === 'Shop+Field') errors.itp2Id = `ITP ${text(primary.number)} covers Shop+Field. ITP No 2 stays empty.`;
+  if (changed('itpId') && primary && itpScope(primary) === 'Field') errors.itpId = `ITP ${text(primary.number)} belongs in ITP Field.`;
+  for (const [field, entry] of [['itpId', primary], ['itp2Id', secondary]] as const) {
+    if (changed(field) && entry && !itpActive(entry)) errors[field] = 'Choose an active ITP / KNR.';
+  }
+  if (changed('itp2Id') && secondary && itpScope(secondary) !== 'Field') errors.itp2Id = `ITP ${text(secondary.number)} is a ${itpScope(secondary)} ITP. ITP Field takes a Field ITP.`;
+  if ((changed('itpId') || changed('itp2Id')) && !errors.itp2Id && primary && secondary && itpScope(primary) === 'Shop+Field') errors.itp2Id = `ITP ${text(primary.number)} covers Shop+Field. ITP Field stays empty.`;
   return errors;
 }
 
@@ -170,35 +173,53 @@ export function itpDeleteRefusal(itp: Row, isometrics: Row[]): string {
   return count ? `ITP ${text(itp.number)} is linked to ${count} ${count === 1 ? 'isometric' : 'isometrics'}. Unlink it from ${count === 1 ? 'that isometric' : 'those isometrics'} first, or set the ITP to inactive.` : '';
 }
 
-export interface ImportPlan { create: { number: string; scope: ItpScope; ndtPercent: number | null; revision: string }[]; link: { isoId: string; field: 'itpId' | 'itp2Id'; number: string }[] }
-/**
- * Import from isometrics (one-time, manual): one entry per distinct ITP number on the isometrics that the register
- * does not hold yet, then the isometrics are linked to the entry of their number. A number found in ITP No becomes
- * a Shop ITP, one found only in ITP No 2 a Field ITP. NDT % and revision are taken over when every isometric carrying
- * the number agrees on one value; otherwise they stay empty. Slots that would break the slot rule keep their free text.
- */
-export function importFromIsometrics(isometrics: Row[], itps: Row[]): ImportPlan {
+export interface ItpImportReview { isoId: string; number: string; field: 'itpId' | 'itp2Id' }
+export interface ImportPlan {
+  create: { number: string; scope: ItpScope; ndtPercent: number | null; revision: string }[];
+  link: (ItpImportReview & { itpId?: string })[];
+  review: ItpImportReview[];
+}
+
+/** Reuse a unique compatible entry. Conflicting numbers, scopes and revisions stay on the drawing for review. */
+export function importFromIsometrics(isometrics: Row[], itps: Row[], projectLinks: Row[] = []): ImportPlan {
   const key = (value: unknown) => text(value).toLowerCase();
-  const known = new Set(live(itps).map(itp => key(itp.number)));
-  const found = new Map<string, { number: string; primary: boolean; xRays: Set<string>; revisions: Set<string> }>();
-  for (const iso of live(isometrics)) for (const [field, number, revision] of [['itpId', iso.itpNo, iso.itpRevNo], ['itp2Id', iso.itpNo2, iso.itp2RevNo]] as const) {
-    if (!text(number) || text(iso[field]) || known.has(key(number))) continue;
-    const entry = found.get(key(number)) ?? { number: text(number), primary: false, xRays: new Set<string>(), revisions: new Set<string>() };
-    entry.primary ||= field === 'itpId'; entry.xRays.add(text(iso.xRay).replace(/\s*%$/, '')); entry.revisions.add(text(revision));
-    found.set(key(number), entry);
+  const known = new Map<string, Row[]>();
+  for (const itp of live(itps)) known.set(key(itp.number), [...(known.get(key(itp.number)) ?? []), itp]);
+  const pending = live(isometrics).flatMap(iso => [
+    { iso, field: 'itpId' as const, number: text(iso.itpNo), revision: text(iso.itpRevNo), scope: 'Shop' as const },
+    { iso, field: 'itp2Id' as const, number: text(iso.itpNo2), revision: text(iso.itp2RevNo), scope: 'Field' as const },
+  ]).filter(slot => slot.number && !text(slot.iso[slot.field]) && (slot.field === 'itpId' || key(slot.iso.itpNo) !== key(slot.number)));
+  const groups = new Map<string, typeof pending>();
+  for (const slot of pending) {
+    const name = key(slot.number);
+    const group = groups.get(name);
+    if (group) group.push(slot); else groups.set(name, [slot]);
   }
-  const single = (values: Set<string>) => values.size === 1 ? [...values][0] : '';
-  const create = [...found.values()].sort((a, b) => a.number.localeCompare(b.number, 'en', { numeric: true })).map(entry => {
-    const raw = single(entry.xRays), percent = Number(raw.replace(',', '.'));
-    return { number: entry.number, scope: (entry.primary ? 'Shop' : 'Field') as ItpScope, ndtPercent: raw && Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent : null, revision: single(entry.revisions) };
-  });
-  const scopes = new Map(create.map(entry => [key(entry.number), entry.scope]));
-  const link: ImportPlan['link'] = [];
-  for (const iso of live(isometrics)) {
-    if (!text(iso.itpId) && scopes.get(key(iso.itpNo)) === 'Shop') link.push({ isoId: iso.id, field: 'itpId', number: text(iso.itpNo) });
-    if (!text(iso.itp2Id) && scopes.get(key(iso.itpNo2)) === 'Field' && key(iso.itpNo2) !== key(iso.itpNo)) link.push({ isoId: iso.id, field: 'itp2Id', number: text(iso.itpNo2) });
+  const single = (values: string[]) => new Set(values).size === 1 ? values[0] : '';
+  const create: ImportPlan['create'] = [], link: ImportPlan['link'] = [], review: ImportPlan['review'] = [];
+  const primaryCoverage = new Map(live(isometrics).map(iso => [iso.id, itpCoverage(iso, itps).both]));
+  for (const [name, slots] of [...groups].sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))) {
+    if (known.has(name) || new Set(slots.map(slot => slot.scope)).size !== 1 || new Set(slots.map(slot => slot.revision).filter(Boolean)).size > 1) continue;
+    const [{ number, scope }] = slots;
+    const raw = single(slots.map(slot => text(slot.iso.xRay).replace(/\s*%$/, ''))), percent = Number(raw.replace(',', '.'));
+    create.push({ number, scope, ndtPercent: raw && Number.isFinite(percent) && percent >= 0 && percent <= 100 ? percent : null, revision: single(slots.map(slot => slot.revision)) });
   }
-  return { create, link };
+  const newNames = new Set(create.map(entry => key(entry.number)));
+  for (const { iso, number, field, revision, scope } of pending) {
+    const slot = { isoId: iso.id, number, field };
+    const candidates = known.get(key(number)) ?? [];
+    const candidate = candidates.length === 1 ? candidates[0] : undefined;
+    const compatible = candidate && itpActive(candidate)
+      && (itpScope(candidate) === scope || field === 'itpId' && itpScope(candidate) === 'Shop+Field' && !text(iso.itpNo2) && !text(iso.itp2Id))
+      && (!revision || !text(candidate.revision) || text(candidate.revision) === revision)
+      && itpsForProject([candidate], projectLinks, iso.projectId).length > 0;
+    if (field === 'itp2Id' && primaryCoverage.get(iso.id)) review.push(slot);
+    else if (compatible) link.push({ ...slot, itpId: candidate.id });
+    else if (newNames.has(key(number))) link.push(slot);
+    else review.push(slot);
+  }
+  const needed = new Set(link.filter(slot => !slot.itpId).map(slot => key(slot.number)));
+  return { create: create.filter(entry => needed.has(key(entry.number))), link, review };
 }
 
 /** Labels and rules of the hosted profile's isometric and ITP fields (reference wording; X Ray % read-only, one field only). */

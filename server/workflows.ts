@@ -21,6 +21,7 @@ import { createSpoolServiceRequest, moveSpoolsToLaydown } from './spool-logistic
 import { materialRequestNumber, requestSiteId } from '../shared/mto-logistics.ts';
 import { duplicateSite } from './site-duplicate.ts';
 import { reorderAttachmentNames } from './attachment-names.ts';
+import { checkIsoWrite } from './itps.ts';
 import { assignIrn, editedHeader, fillIrn, siteNumbersIrn } from './iso-pages.ts';
 import { ISO_SERVER_OWNED } from '../shared/iso-pages.ts';
 import { inCurrentRevision } from '../shared/cut-list-revisions.ts';
@@ -280,6 +281,7 @@ export function runAction(store: Store, key: string, data: Input, actor: Actor, 
       const copyWelds = flag('copyWelds'), copyMaterials = flag('copyMaterials'), copyCalculations = flag('copyCalculations');
       if (copyCalculations && !copyMaterials) throw new AppError(422, 'Calculations refer to materials: tick Copy materials as well, or leave Copy calculations unticked.');
       const target = ensure('projects', data.projectId);
+      if (addNew && options.hosted) checkIsoWrite(store, 'isometrics', edited);
       // The form carries the source's IRN; where the main project numbers its isometrics, the new one gets its own below.
       if (addNew && siteNumbersIrn(store, target)) delete edited.irn;
       const sources = (addNew ? [str(data.isoId)] : ids(data.isoIds, 'isometric')).map(id => ensure('isometrics', id));
@@ -293,6 +295,7 @@ export function runAction(store: Store, key: string, data: Input, actor: Actor, 
       if (clashes.length) throw new AppError(422, `ISO number${clashes.length === 1 ? '' : 's'} ${clashes.join(', ')} already exist${clashes.length === 1 ? 's' : ''} in project ${target.internnumber}. Nothing was copied.`);
       // What a copy carries: descriptive and technical fields, but not the project-bound assignments, the progress or the phase flags.
       const leftOut = new Set(['projectId', 'testSystemId', 'fieldPackageId', 'itpId', 'itp2Id']);
+      if (addNew && options.hosted) for (const name of ['itpNo', 'itpNo2', 'itpRevNo', 'itp2RevNo']) leftOut.add(name);
       // A copy starts not completed (sec1-006). Hosted: X Ray % follows the linked ITP and the punch progress is the server's,
       // so a copy (which has no ITP) carries neither; the other profiles keep X-ray requirement as a typed field.
       for (const name of ISO_SERVER_OWNED) if (options.hosted || !['xRay', 'punchProgress'].includes(name)) leftOut.add(name);

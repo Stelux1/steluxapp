@@ -1,3 +1,7 @@
+import { itpsForProject } from '../shared/itp-dashboard.ts';
+import { itpActive, itpCoverage, itpScope } from '../shared/itps.ts';
+import { inOwnerSite } from '../shared/welder-data.ts';
+import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { welderOptionLabel } from '../shared/welder-data.ts';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type InvalidEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -152,11 +156,24 @@ export function FieldInput({ field, value, onChange, error, values = {}, allowed
   // account may see: the workspace rows hold only the open main project, which would leave that one project alone.
   const siteList = field.ref === 'sites' && 'multiple' in field && Boolean(field.multiple);
   let options = field.ref ? ((siteList ? allRows : rows)[field.ref] || []).filter(r => !r._archived) : [];
+  if (field.ref === 'welders' && /^welder[1-4]?Id$/.test(field.name) && !allowedIds) options = options.filter(row => row.isFitter !== true);
   if(field.refCategory)options=options.filter(r=>r.category===field.refCategory);
   if(allowedIds)options=options.filter(r=>allowedIds.includes(r.id));
   // Catalogs switched off on the active main project are not offered; the value already stored stays selectable.
   if(field.ref)options=enabledOptions(field.ref,options,siteId,rows,value);
-  if (field.ref === 'spools' && values.isoId) options = options.filter(r => r.isoId === values.isoId);
+  if (field.ref === 'itps' && (field.name === 'itpId' || field.name === 'itp2Id')) {
+    const project = rows.projects?.find(row => row.id === values.projectId);
+    const linked = itpsForProject(options, rows.itp_projects || [], values.projectId);
+    options = options.filter(row => {
+      if (row.id === value) return true;
+      if (!linked.includes(row) || !itpActive(row) || !inOwnerSite('itps', row, String(project?.siteId ?? siteId), { links: rows.itp_projects, projects: rows.projects })) return false;
+      return field.name === 'itpId' ? itpScope(row) !== 'Field' : itpScope(row) === 'Field';
+    });
+    if (field.name === 'itp2Id' && itpCoverage(values, rows.itps || []).both && !value) field = { ...field, readonly: true, blank: 'Covered by ITP Shop' };
+  }
+  if (field.ref === 'spools') {
+    options = options.filter(row => !values.isoId || row.isoId === values.isoId).sort((a, b) => compareSpoolNames(a.name, b.name));
+  }
   if (field.ref === 'iso_materials' && values.isoId) options = options.filter(r => r.isoId === values.isoId);
   if (field.ref === 'certifications' && /^certificate[12]Id$/.test(field.name)) {
     const material = values[`material${field.name.match(/[12]/)![0]}Id`];

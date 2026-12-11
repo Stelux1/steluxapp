@@ -1,3 +1,4 @@
+import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -49,7 +50,7 @@ export function CutListPanel({ iso }: { iso: Row }) {
   const lines = useMemo(() => sortLines(revisionLines(activeRows(rows, 'cut_list'), rows.cut_list_revisions, iso.id, selectedId)), [rows, iso.id, selectedId]);
   const fittingRows = useMemo(() => activeRows(rows, 'cut_fittings'), [rows]);
   const fittings = useMemo(() => new Map((rows.cut_fittings || []).map(row => [row.id, row])), [rows]);
-  const spools = useMemo(() => activeRows(rows, 'spools').filter(spool => spool.isoId === iso.id).sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true })), [rows, iso.id]);
+  const spools = useMemo(() => activeRows(rows, 'spools').filter(spool => spool.isoId === iso.id).sort((a, b) => compareSpoolNames(a.name, b.name)), [rows, iso.id]);
   const project = rows.projects?.find(row => row.id === iso.projectId), site = rows.sites?.find(row => row.id === project?.siteId);
   const mayAmend = completed && canEditCompletedCutList(user) && canRecord('cut_list', 'edit');
   // A draft is edited as before; a completed revision only while an authorised account corrects it.

@@ -264,7 +264,10 @@ test('Certification index: the 13 columns of a certificate as the Certifications
   assert.equal(document.pages.length, 1);
   assert.deepEqual([document.pages[0].width, document.pages[0].height], [842, 595], 'A4 landscape');
   const text = document.pages[0].text;
-  for (const header of ['Certification index', ...HEADERS]) assert.ok(text.includes(header), header);
+  for (const header of ['Certification index', 'Client', 'Intern prj. no.', 'Extern prj. no.', 'Project description', 'Iso number', 'ITP No', 'X Ray %', ...HEADERS]) assert.ok(text.includes(header), header);
+  assert.ok(text.indexOf('Iso number') < text.indexOf('Index number'));
+  assert.ok(text.includes('STX-2401') && text.includes('NLP-CW-04'));
+  assert.ok(!text.some(line => line.includes('STX-CW-001')), 'a project index does not pick an unrelated isometric');
   for (const index of ['0001', '0003', '0004']) assert.ok(text.includes(index), index);
   for (const index of ['0002', '0005', '0006']) assert.ok(!text.includes(index), `${index} is not linked to the project`);
   assert.ok(text.includes('ATT-26-1184') && text.includes('3.2') && text.includes('A106') || text.includes('ATT-26-1184'));

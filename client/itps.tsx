@@ -7,7 +7,7 @@ import { activeRows, useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
 import { TablePage } from './records.tsx';
 import { itpNdtPercent } from '../shared/itp-dashboard.ts';
-import { ITP_ADD_FIELDS, ITP_COLUMNS, ITP_EDIT_FIELDS, itpActive, itpDeleteRefusal, itpIsometrics, itpLatest, itpOrder, itpRevisions, itpScope, revisionErrors } from '../shared/itps.ts';
+import { ITP_ADD_FIELDS, ITP_COLUMNS, ITP_EDIT_FIELDS, itpActive, itpDeleteRefusal, itpIsometrics, itpLatest, itpOrder, itpRevisions, itpScope, revisionErrors, type ItpImportReview } from '../shared/itps.ts';
 import type { Field, Row } from '../shared/types.ts';
 
 const RESOURCE = 'itps';
@@ -182,18 +182,27 @@ function DeleteDialog({ itp, onClose }: { itp: Row; onClose: () => void }) {
 }
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
-  const { refresh, notify } = useWorkspace();
+  const { refresh, notify, label } = useWorkspace();
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<ItpImportReview[] | null>(null);
   async function run() {
     setBusy(true); setError('');
-    try { const result = await post<{ created: number; linked: number }>('/itps/import-from-isometrics', {}); await refresh(); notify(`${result.created} ${result.created === 1 ? 'ITP' : 'ITPs'} created, ${result.linked} isometric ${result.linked === 1 ? 'slot' : 'slots'} linked.`); onClose(); }
-    catch (failure) { setError(failureText(failure)); }
+    try {
+      const result = await post<{ created: number; linked: number; review?: ItpImportReview[] }>('/itps/import-from-isometrics', {});
+      await refresh();
+      notify(`${result.created} ITP records created, ${result.linked} isometric slots linked.`);
+      if (result.review?.length) setReview(result.review); else onClose();
+    } catch (failure) { setError(failureText(failure)); }
     finally { setBusy(false); }
   }
   return <Modal title="Import from isometrics" onClose={onClose}>
     <div className="modal-body">{error && <div className="alert error" role="alert">{error}</div>}
-      <p>Every isometric is scanned. Each ITP number that is not in the catalog yet becomes an ITP, and the isometrics carrying it are linked to it.</p>
-      <p className="field-hint">Use this once, when you start with the catalog. Afterwards add ITPs by hand and upload a PDF revision where one is missing.</p></div>
-    <div className="modal-footer"><button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy} onClick={() => void run()}>{busy && <Loader2 size={14} className="spin"/>}Import</button></div>
+      {review ? <>
+        <h3>ITP links to review</h3>
+        <p>These slots need a matching active ITP with the correct scope and revision.</p>
+        <ul>{review.map(item => <li key={`${item.isoId}-${item.field}`}>{label('isometrics', item.isoId)} · {item.field === 'itpId' ? 'Shop' : 'Field'} · {item.number}</li>)}</ul>
+      </> : <p>Bring ITP numbers from this main project’s isometrics into the register. Existing compatible entries are reused. Conflicting links are listed for review.</p>}
+    </div>
+    <div className="modal-footer"><button className="btn" onClick={onClose}>{review ? 'Close' : 'Cancel'}</button>{!review && <button className="btn primary" disabled={busy} onClick={() => void run()}>{busy && <Loader2 size={14} className="spin"/>}Import</button>}</div>
   </Modal>;
 }

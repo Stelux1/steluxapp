@@ -21,7 +21,10 @@ function Pick({ label, value, onChange, children, multiple = false, id }: { labe
 }
 
 /** Welders (Weld Pilot): Active / Inactive / Deleted tabs, reference columns, card filter, Personnel data, Welder card, certificates and files. */
-export function WeldersPage() {
+export function WeldersPage({ fitters = false }: { fitters?: boolean } = {}) {
+  const singular = fitters ? 'fitter' : 'welder';
+  const plural = fitters ? 'Fitters' : 'Welders';
+  const addLabel = fitters ? 'Add Fitter' : 'Add Welder';
   const { rows, allRows, siteId, canRecord, label, refresh, notify } = useWorkspace();
   const [tab, setTab] = useState<WelderTab>('active'); const [q, setQ] = useState(''); const [project, setProject] = useState(() => defaultWelderSite(siteId));
   // The list opens on the active main project; switching the main project in the top bar moves it along.
@@ -38,9 +41,9 @@ export function WeldersPage() {
   const scoped = useMemo(() => {
     const query = q.toLowerCase().trim();
     const onProject = (welder: Row) => welderOnSite(welder, linkedSites(welder), project);
-    return filterWelders(welders.filter(welder => onProject(welder) && (!query || [...COLUMNS.map(([column]) => textOf(welder, column)), String(welder.welderCode || '')].some(value => value.toLowerCase().includes(query)))), rows, filter);
+    return filterWelders(welders.filter(welder => (welder.isFitter === true) === fitters && onProject(welder) && (!query || [...COLUMNS.map(([column]) => textOf(welder, column)), String(welder.welderCode || '')].some(value => value.toLowerCase().includes(query)))), rows, filter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, q, project, filter]);
+  }, [rows, q, project, filter, fitters]);
   const counts = welderTabCounts(scoped);
   const shownRows = useMemo(() => scoped.filter(welder => welderTab(welder) === tab).sort((a, b) => textOf(a, sort.column).localeCompare(textOf(b, sort.column), 'en', { numeric: true }) * sort.direction),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -50,24 +53,24 @@ export function WeldersPage() {
   const filterCount = welderFilterCount(filter) + (project ? 1 : 0);
   const creatable = canRecord('welders', 'insert');
   const csvUrl = (format: string) => apiUrl(`/export/welders?format=${format}&archived=true&ids=${shownRows.map(row => row.id).join(',') || '__none__'}`);
-  if (!canRecord('welders')) return <EmptyState title="This area is restricted" description="Your profile does not include welders."/>;
+  if (!canRecord('welders')) return <EmptyState title="This area is restricted" description={`Your profile does not include ${plural.toLowerCase()}.`}/>;
   /** Deactivate / Activate: one request (the welder moves to the other tab). Deactivate first asks "Set this welder inactive?" as the reference does. */
   async function setActive(welder: Row, active: boolean) {
-    try { await api(`/records/welders/${welder.id}`, { method: 'PUT', body: JSON.stringify({ status: active ? 'Active' : 'Inactive', _version: welder._version }) }); await refresh(); notify(active ? 'Welder activated.' : 'Welder deactivated.'); }
+    try { await api(`/records/welders/${welder.id}`, { method: 'PUT', body: JSON.stringify({ status: active ? 'Active' : 'Inactive', _version: welder._version }) }); await refresh(); notify(`${fitters ? 'Fitter' : 'Welder'} ${active ? 'activated' : 'deactivated'}.`); }
     catch (error) { notify((error as Error).message); }
   }
   const toggle = (column: Column) => setSort(old => ({ column, direction: old.column === column && old.direction === 1 ? -1 : 1 }));
   const reset = () => { setQ(''); setProject(''); setFilter(NO_WELDER_FILTER); setPage(0); };
   const homeLocation = (welder: Row) => (project ? [label('sites', project)] : projectNames(welder)).join(', ');
   return <div className="page records-page welders-page">
-    <div className="page-heading"><div><div className="eyebrow">WELDING</div><h1>Welders<span className="heading-count">{counts.active + counts.inactive}</span></h1><p>Welder identities, deployment, roles and qualifications.</p></div>
+    <div className="page-heading"><div><div className="eyebrow">WELDING</div><h1>{plural}<span className="heading-count">{counts.active + counts.inactive}</span></h1><p>{plural}, project assignments and qualifications.</p></div>
       <div className="heading-actions">{canRecord('weldercard_options') && <Link className="btn icon-label" to={WELDERCARD_PATH} title="Weldercard settings" aria-label="Weldercard settings"><Settings size={16}/><span className="sr-only">Weldercard settings</span></Link>}
         <button className={`btn ${filterCount ? 'active-filter' : ''}`} aria-haspopup="dialog" title="Filter" aria-label="Filter" onClick={() => setFilterOpen(true)}><SlidersHorizontal size={16}/>{welderFilterCount(filter) > 0 && <span className="count-pill">{welderFilterCount(filter)}</span>}<span className="sr-only">Filter</span></button>
-        {creatable && <button className="btn primary" onClick={() => setEditor('new')}><Plus size={17}/>Add Welder</button>}</div></div>
+        {creatable && <button className="btn primary" onClick={() => setEditor('new')}><Plus size={17}/>{addLabel}</button>}</div></div>
     <div className="table-card">
-      <div className="table-card-top"><div className="table-tabs" role="tablist" aria-label="Welder status">{TABS.map(item => <button key={item.key} role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'selected' : ''} onClick={() => { setTab(item.key); setPage(0); }}>{item.label}<span aria-label={`${counts[item.key]} welders`}>{counts[item.key]}</span></button>)}</div>
+      <div className="table-card-top"><div className="table-tabs" role="tablist" aria-label={`${plural} status`}>{TABS.map(item => <button key={item.key} role="tab" aria-selected={tab === item.key} className={tab === item.key ? 'selected' : ''} onClick={() => { setTab(item.key); setPage(0); }}>{item.label}<span aria-label={`${counts[item.key]} ${plural.toLowerCase()}`}>{counts[item.key]}</span></button>)}</div>
         <div className="table-utilities">{(canRecord('welders', 'export') || canRecord('welders', 'print')) && <Dropdown trigger={<span className="btn subtle small"><Download size={15}/>Export<ChevronDown size={12}/></span>}>{canRecord('welders', 'export') && <><a href={csvUrl('csv')}>Download CSV</a><a href={csvUrl('xlsx')}>Download Excel</a></>}{canRecord('welders', 'print') && <button onClick={() => window.print()}><Printer size={14}/>Print / Save as PDF</button>}</Dropdown>}</div></div>
-      <div className="table-toolbar"><SearchInput value={q} onChange={value => { setQ(value); setPage(0); }} placeholder="Search welders…"/>
+      <div className="table-toolbar"><SearchInput value={q} onChange={value => { setQ(value); setPage(0); }} placeholder={`Search ${plural.toLowerCase()}…`}/>
         <div className="toolbar-right"><div className="field welder-project-filter"><label htmlFor="welder-project">Main project</label><div className="select-wrap"><select id="welder-project" value={project} onChange={event => { setProject(event.target.value); setPage(0); }}><option value="">All</option>{activeRows(allRows, 'sites').map(site => <option key={site.id} value={site.id}>{String(site.name)}</option>)}</select></div></div>
           {project && <span className="muted welder-home-location">Home location: {label('sites', project)}</span>}
           {filterCount > 0 && <button className="text-link" onClick={reset}>Reset filters</button>}</div></div>
@@ -77,20 +80,20 @@ export function WeldersPage() {
             : column === 'status' ? <>{activeText(welder)}</>
             : column === 'projects' ? <>{textOf(welder, column) || (welder.globallyDeployable ? <span className="muted">All (globally deployable)</span> : <span className="muted">—</span>)}</>
             : textOf(welder, column) || <span className="muted">—</span>}{column === 'name' && expiring.has(welder.id) && <span className="welder-expiry-flag" title="A qualification is expired or expires soon">Qualification</span>}</td>)}
-          <td className="actions-cell"><Dropdown className="row-menu" label={`Options for welder ${label('welders', welder.id)}`} trigger={<span className="icon-btn"><MoreHorizontal size={18}/></span>}>
+          <td className="actions-cell"><Dropdown className="row-menu" label={`Options for ${singular} ${label('welders', welder.id)}`} trigger={<span className="icon-btn"><MoreHorizontal size={18}/></span>}>
             <button onClick={() => setDialog({ kind: 'show', welder })}><User size={14}/>Show</button>
             {canRecord('welders', 'edit', welder) && !welder._archived && <button onClick={() => setEditor(welder)}><Pencil size={14}/>Edit</button>}
             <button onClick={() => setDialog({ kind: 'files', welder })}><Paperclip size={14}/>Certificates and files</button>
-            <button onClick={() => setDialog({ kind: 'card', welder })}><CreditCard size={14}/>Welder card</button>
+            <button onClick={() => setDialog({ kind: 'card', welder })}><CreditCard size={14}/>{fitters ? 'Fitter card' : 'Welder card'}</button>
             {canRecord('welders', 'delete', welder) && <button onClick={() => setArchiving(welder)}>{welder._archived ? <><RotateCcw size={14}/>Restore</> : <><Trash2 size={14}/>Delete</>}</button>}
             {canRecord('welders', 'edit', welder) && !welder._archived && <button onClick={() => welder.status === 'Inactive' ? void setActive(welder, true) : setDeactivating(welder)}>{welder.status === 'Inactive' ? <><Play size={14}/>Activate</> : <><Pause size={14}/>Deactivate</>}</button>}</Dropdown></td></tr>)}</tbody></table></TableScroll>
-      {!shownRows.length && <EmptyState title={q || filterCount ? 'No matching welders' : tab === 'deleted' ? 'No deleted welders' : tab === 'inactive' ? 'No inactive welders' : 'No welders yet'} description={q || filterCount ? 'Try another search or reset the filters.' : tab === 'active' ? 'Add your first welder to get started.' : 'Welders appear here when their status or deletion changes.'} action={q || filterCount ? <button className="btn" onClick={reset}>Reset filters</button> : creatable && tab === 'active' ? <button className="btn primary" onClick={() => setEditor('new')}><Plus size={16}/>Add Welder</button> : undefined}/>}
-      <div className="table-footer"><span role="status" aria-live="polite">{shownRows.length ? `${current * size + 1}–${Math.min((current + 1) * size, shownRows.length)}` : '0'} of {formatNumber(shownRows.length, 0)} welders</span><div><span>Rows per page</span><select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>{WELDER_PAGE_SIZES.map(value => <option key={value}>{value}</option>)}</select><button className="icon-btn" disabled={current === 0} aria-label="Previous page" onClick={() => setPage(current - 1)}><ChevronLeft size={17}/></button><span>{current + 1} / {pages}</span><button className="icon-btn" disabled={current >= pages - 1} aria-label="Next page" onClick={() => setPage(current + 1)}><ChevronRight size={17}/></button></div></div>
+      {!shownRows.length && <EmptyState title={q || filterCount ? `No matching ${plural.toLowerCase()}` : tab === 'active' ? `No ${plural.toLowerCase()} yet` : `No ${tab} ${plural.toLowerCase()}`} description={q || filterCount ? 'Try another search or reset the filters.' : tab === 'active' ? `Add your first ${singular} to get started.` : `${plural} appear here when their status or deletion changes.`} action={q || filterCount ? <button className="btn" onClick={reset}>Reset filters</button> : creatable && tab === 'active' ? <button className="btn primary" onClick={() => setEditor('new')}><Plus size={16}/>{addLabel}</button> : undefined}/>}
+      <div className="table-footer"><span role="status" aria-live="polite">{shownRows.length ? `${current * size + 1}–${Math.min((current + 1) * size, shownRows.length)}` : '0'} of {formatNumber(shownRows.length, 0)} {plural.toLowerCase()}</span><div><span>Rows per page</span><select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>{WELDER_PAGE_SIZES.map(value => <option key={value}>{value}</option>)}</select><button className="icon-btn" disabled={current === 0} aria-label="Previous page" onClick={() => setPage(current - 1)}><ChevronLeft size={17}/></button><span>{current + 1} / {pages}</span><button className="icon-btn" disabled={current >= pages - 1} aria-label="Next page" onClick={() => setPage(current + 1)}><ChevronRight size={17}/></button></div></div>
     </div>
-    {editor && <RecordEditor resourceKey="welders" record={editor === 'new' ? undefined : editor} onClose={() => setEditor(null)}/>}
+    {editor && <RecordEditor resourceKey="welders" record={editor === 'new' ? undefined : editor} defaults={fitters ? { isFitter: true } : undefined} onClose={() => setEditor(null)}/>}
     {archiving && <ArchiveRecordDialog resourceKey="welders" record={archiving} onClose={() => setArchiving(null)}/>}
     {deactivating && <Modal title="Deactivate" subtitle={String(deactivating.name || deactivating.number || '')} onClose={() => setDeactivating(null)}>
-      <div className="modal-body"><p>{WELDER_DEACTIVATE_CONFIRM}</p></div>
+      <div className="modal-body"><p>{fitters ? 'Set this fitter inactive?' : WELDER_DEACTIVATE_CONFIRM}</p></div>
       <div className="modal-footer"><button type="button" className="btn" onClick={() => setDeactivating(null)}>Cancel</button><button type="button" className="btn primary" autoFocus onClick={() => { const welder = deactivating; setDeactivating(null); void setActive(welder, false); }}>OK</button></div>
     </Modal>}
     {dialog?.kind === 'show' && <WelderShowDialog welderId={dialog.welder.id} homeLocation={homeLocation(dialog.welder)} onClose={() => setDialog(null)}/>}
@@ -128,7 +131,7 @@ export function WelderShowDialog({ welderId, homeLocation, onClose }: { welderId
   const photo = files('welders', welderId).find(file => file.documentType === 'Photo');
   const company = welder.companyId ? label('companies', welder.companyId) : '';
   const pill = (yes: boolean) => <Badge color={yes ? 'green' : 'red'}>{yes ? 'Yes' : 'No'}</Badge>;
-  const details: [string, React.ReactNode][] = [['ID nr.', String(welder.number ?? '')], ['Welder ID Nr.', String(welder.welderCode ?? '')], ['Name', String(welder.name ?? '')], ['Address', String(welder.address ?? '')], ['Zip code', String(welder.zip ?? '')], ['Residence', String(welder.residence ?? '')], ['Phone', String(welder.phone ?? '')], ['Fax', String(welder.fax ?? '')], ['Email address', String(welder.email ?? '')], ['Company', company], ['Home location', homeLocation], ['Active', pill(welder.status !== 'Inactive')], ['Globally deployable', pill(welder.globallyDeployable === true)]];
+  const details: [string, React.ReactNode][] = [['ID nr.', String(welder.number ?? '')], [welder.isFitter ? 'Fitter ID Nr.' : 'Welder ID Nr.', String(welder.welderCode ?? '')], ['Name', String(welder.name ?? '')], ['Address', String(welder.address ?? '')], ['Zip code', String(welder.zip ?? '')], ['Residence', String(welder.residence ?? '')], ['Phone', String(welder.phone ?? '')], ['Fax', String(welder.fax ?? '')], ['Email address', String(welder.email ?? '')], ['Company', company], ['Home location', homeLocation], ['Active', pill(welder.status !== 'Inactive')], ['Globally deployable', pill(welder.globallyDeployable === true)]];
   return <Modal title="Personnel data" onClose={onClose} wide>
     <div className="modal-body">
       <div className="welder-show">
@@ -140,7 +143,7 @@ export function WelderShowDialog({ welderId, homeLocation, onClose }: { welderId
         <tbody>{documents.map((document, index) => { const file = files('welder_certificates', document.id)[0], wps = documentWps(document, allRows.wps || rows.wps);
           return <tr key={document.id}><td>{index + 1}</td><td>{file ? <a href={apiUrl(`/files/${file.id}`)} target="_blank" rel="noreferrer"><Download size={13}/> {String(document.name)}</a> : String(document.name)}</td><td>{wqNoOf(document)}</td><td>{wps.join(', ') || 'Not selected'}</td><td>{documentNote(document) || '-'}</td>
             <td>{document.expiresAt ? <>{formatDate(String(document.expiresAt))} {expired(document) && <AlertTriangle size={13} className="welder-expired-icon" aria-label="Expired"/>}</> : '-'}</td><td>{notifyDays(document)} days</td></tr>; })}</tbody></table></TableScroll>
-      {!documents.length && <p className="muted">No documents recorded for this welder.</p>}
+      {!documents.length && <p className="muted">No documents recorded for this {welder.isFitter ? 'fitter' : 'welder'}.</p>}
     </div>
     <div className="modal-footer"><button className="btn" onClick={onClose}>Close</button></div>
   </Modal>;
@@ -163,7 +166,7 @@ export function WelderCardDialog({ welderId, onClose }: { welderId: string; onCl
     catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
   }
   async function remove(line: Row) { setBusy(true); setError(''); try { await post(`/records/welder_card_lines/${line.id}/archive`, { _version: line._version }); await refresh(); } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); } }
-  return <Modal title="Welder card" onClose={onClose} wide>
+  return <Modal title={welder.isFitter ? 'Fitter card' : 'Welder card'} onClose={onClose} wide>
     <form onSubmit={event => void add(event)}><div className="modal-body">
       <p className="welder-card-heading"><strong>{welderCardHeading(welder)}</strong></p>
       {error && <div className="alert error" role="alert">{error}</div>}
@@ -236,7 +239,7 @@ export function WelderFilesDialog({ welderId, onClose }: { welderId: string; onC
               <button className="icon-btn" aria-label={`Edit ${name}`} title="Edit" onClick={() => setEditing({ record: item, draft: emptyDraft(item, splitIds(item.wpsIds)) })}><Pencil size={15}/></button></>}
               {canRecord('welder_certificates', 'delete', item) && !welder._archived && <button className="icon-btn" aria-label={`Delete ${name}`} title="Delete" disabled={busy} onClick={() => void remove(item)}><Trash2 size={15}/></button>}
               {canRecord('welder_certificates', 'edit', item) && !welder._archived && <button className="icon-btn" aria-pressed={on} disabled={busy} title="Show in Expire warnings when this certificate is due" aria-label={`${on ? 'Switch off' : 'Switch on'} Expire warnings for ${name}`} onClick={() => void bell(item)}>{on ? <Bell size={15}/> : <BellOff size={15}/>}</button>}</td></tr>; })}</tbody></table></TableScroll>
-      {!documents.length && <p className="muted">No documents recorded for this welder.</p>}
+      {!documents.length && <p className="muted">No documents recorded for this {welder.isFitter ? 'fitter' : 'welder'}.</p>}
     </div>
     <div className="modal-footer"><button className="btn" onClick={onClose}>Close</button></div>
   </Modal>;

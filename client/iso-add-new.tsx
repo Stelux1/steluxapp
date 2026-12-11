@@ -14,14 +14,14 @@ type Copy = Record<typeof ADD_NEW_COPY_OPTIONS[number][0], boolean>;
  * Each box follows the account's right in the pilot that owns the part (copyParts), as the server decides.
  */
 export function AddNewIsometric({ record, fields, values, busy, onError, onSaved }: { record: Row; fields: Field[]; values: Record<string, unknown>; busy: boolean; onError: (message: string, fields?: Record<string, string>) => void; onSaved: () => void }) {
-  const { refresh, notify, canRun, copyParts } = useWorkspace(); const navigate = useNavigate();
+  const { refresh, notify, canRun, canRecord, copyParts } = useWorkspace(); const navigate = useNavigate();
   const [copy, setCopy] = useState<Copy>({ copyWelds: false, copyMaterials: false, copyCalculations: false }), [working, setWorking] = useState(false);
   const allowed = (key: keyof Copy) => copyParts ? copyParts[key].allowed : canRun('add-new-isometric', { [key]: true });
   const why = (key: keyof Copy) => copyParts?.[key].reason || 'Your profile cannot add this.';
   if (!canRun('add-new-isometric')) return null;
   async function addNew() {
     setWorking(true); onError('');
-    const names = headerFields(fields);
+    const names = headerFields(fields).filter(name => canRecord('itps') || !['itpId', 'itp2Id'].includes(name));
     try {
       const result = await post<{ records?: Row[] }>('/actions/add-new-isometric', { isoId: record.id, projectId: values.projectId || record.projectId, values: Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name))), ...copy });
       await refresh(); notify(`Isometric ${String(values.isoNo ?? '').trim()} added.`); onSaved();

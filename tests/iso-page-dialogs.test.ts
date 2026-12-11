@@ -81,7 +81,7 @@ test('D10: four compact cards with the rows of image 20; Hydrotest, Punch and th
   ]);
   assert.deepEqual([hydrotestStateText({ inScope: true, completed: true }), hydrotestStateText({ inScope: true, completed: false }), hydrotestStateText({ inScope: false, completed: false })], ['Completed', 'Pending', '—']);
   assert.equal(openPunchCount(null), null, 'punch items not delivered: no count');
-  assert.equal(openPunchCount({ prePunchOpen: 3, punchOpen: 1, prePunchFinished: 5, punchFinished: 0, overdue: 0, blocking: 0, prePunchPassed: false, punchPassed: false, prePunchWarn: 0, punchWarn: 0 }), 4);
+  assert.equal(openPunchCount({ progress: { completed: 5, total: 9, percent: 56 }, prePunchOpen: 3, punchOpen: 1, prePunchFinished: 5, punchFinished: 0, overdue: 0, blocking: 0, prePunchPassed: false, punchPassed: false, prePunchWarn: 0, punchWarn: 0 }), 4);
   const { progressFromUnits, emptyProgressUnits } = await import('../shared/progress-model.ts');
   const units = emptyProgressUnits(); units.shop.welding = { done: 1, total: 2 }; units.shop.fabricationBook = { done: 0, total: 1 };
   const shop = progressFromUnits(units).phases[0];
@@ -96,7 +96,7 @@ test('D10: four compact cards with the rows of image 20; Hydrotest, Punch and th
   const page = readFileSync(new URL('../client/project-workspace.tsx', import.meta.url), 'utf8');
   assert.match(page, /<li aria-current="page">\{current\}<\/li>/); assert.match(page, /const current = lislPage \? 'LISL'/);
   assert.match(page, /\{lislPage \? <WeldsPanel iso=\{iso\} pageItem=\{pageItem\}/, 'Weld Core: the LISL without a tab strip');
-  assert.match(page, /\{topLine\(<>\{menu\}<PdfReportsMenu iso=\{iso\}\/>\{addWeld\}<\/>\)\}\{header\}\{panel\}\{strips\}/, 'Options, Reports and Add weld in the top line; Flanges and WDI below the LISL');
+  assert.match(page, /\{topLine\(<>\{menu\}<PdfReportsMenu iso=\{iso\}\/>\{addWeld\}<\/>\)\}\{header\}<div className="iso-strips">\{inlineWdi\}\{flanges\}<\/div>\{panel\}/, 'Options, Reports and Add weld in the top line; Flanges and inline WDI above the LISL');
 });
 
 test('ITPS card: typed ITP numbers do not count; a Shop+Field ITP counts 1/1 with one row; a linked row has scope, title cut to 25 characters, revision, PDF', () => {

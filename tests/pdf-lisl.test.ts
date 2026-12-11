@@ -107,8 +107,10 @@ test('LISL Report (A3) is landscape with attest number and NDT PRE columns; the 
   assert.equal(a3.text.filter(line => line === 'NDT Rp/Nr.').length, 10);
   const blank = await f.admin.request('/pdf/lisl-blank?isoId=iso-1', { pilot: 'weld' });
   assert.match(blank.headers.get('content-disposition') || '', /-LISL-template\.pdf/);
-  const page = (await readPdf(await pdf(blank))).pages[0];
-  assert.deepEqual([page.width, page.height], [595, 842]);
+  const blankDocument = await readPdf(await pdf(blank));
+  assert.equal(blankDocument.pages.length, 1);
+  const page = blankDocument.pages[0];
+  assert.deepEqual([page.width, page.height], [842, 595]);
   for (const label of ['Iso number', 'Chg.No.', 'Acceptance / examine assembly']) assert.ok(page.text.includes(label), label);
   for (const weld of f.store.list('welds').filter(row => row.isoId === 'iso-1')) assert.ok(!page.text.includes(String(weld.weldNo)), 'no weld rows on the blank template');
 });

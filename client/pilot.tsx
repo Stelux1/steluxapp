@@ -277,7 +277,7 @@ export function fanPlace(button: { right: number; top: number; height: number; b
  * drawn in a fixed layer on the page beside the sidebar, also from the icon-only button of the collapsed menu; the dim
  * backdrop covers the page only, the sidebar stays as it is.
  */
-export function CoreSwitch({ current, allowed, onOpen }: { current: PilotKey; allowed: PilotKey[]; onOpen: (key: PilotKey) => void }) {
+export function CoreSwitch({ current, allowed, onOpen, isometric = false }: { current: PilotKey; allowed: PilotKey[]; onOpen: (key: PilotKey) => void; isometric?: boolean }) {
   const [place, setPlace] = useState<{ left: number; top: number; bottom: number; shade: number } | null>(null), button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const items = coreFanItems(allowed, current), open = place !== null;
   const close = useCallback((restore = true) => { setPlace(null); if (restore) button.current?.focus(); }, []);
@@ -285,7 +285,12 @@ export function CoreSwitch({ current, allowed, onOpen }: { current: PilotKey; al
     if (open) return close();
     const box = button.current!.getBoundingClientRect(), sidebar = button.current!.closest('.sidebar')?.getBoundingClientRect();
     // A sidebar drawn over the page (the phone drawer) is not beside it: there the backdrop covers the whole window.
-    setPlace(fanPlace(box, sidebar && sidebar.right < window.innerWidth - 200 ? sidebar.right : undefined, items.length + 1, window.innerHeight));
+    const position = fanPlace(box, sidebar && sidebar.right < window.innerWidth - 200 ? sidebar.right : undefined, items.length + 1, window.innerHeight);
+    if (isometric) {
+      position.left = Math.max(16, Math.min(box.left, window.innerWidth - 320));
+      position.bottom = Math.min(position.bottom, Math.round(window.innerHeight / 3));
+    }
+    setPlace(position);
   };
   useEffect(() => {
     if (!open) return;
@@ -306,7 +311,7 @@ export function CoreSwitch({ current, allowed, onOpen }: { current: PilotKey; al
     return () => { document.removeEventListener('keydown', key, true); document.removeEventListener('mousedown', outside); window.removeEventListener('resize', away); };
   }, [open, close]);
   return <>
-    <button ref={button} type="button" className="pilot-badge-switch" aria-haspopup="menu" aria-expanded={open} aria-label="Switch Core" title="Switch Core" onClick={toggle}><LayoutGrid size={14}/><span>Switch</span></button>
+    <button ref={button} type="button" className={isometric ? 'btn iso-core-switch' : 'pilot-badge-switch'} aria-haspopup="menu" aria-expanded={open} aria-label="Switch Core" title="Switch Core" onClick={toggle}><LayoutGrid size={14}/><span>{isometric ? `Switch Core · ${PILOT_MAP[current].title}` : 'Switch'}</span></button>
     {open && createPortal(<div className="core-fan-layer" style={{ '--fan-shade': `${place.shade}px` } as React.CSSProperties}><div className="core-fan-backdrop" onClick={() => close()} aria-hidden="true"/>
       <CoreFanMenu items={items} menuRef={menu} onOpen={key => { close(false); onOpen(key); }} style={{ '--fan-left': `${place.left}px`, '--fan-top': `${place.top}px`, '--fan-bottom': `${place.bottom}px` } as React.CSSProperties}/></div>, document.body)}
   </>;

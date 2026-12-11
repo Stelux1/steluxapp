@@ -2,6 +2,7 @@ import { RESOURCE_MAP } from './resources.ts';
 import { PILOT_KEYS, splitPilotPath, type PilotKey } from './release.ts';
 import type { Module, User } from './types.ts';
 import { MANAGER_PATH } from './inspections.ts';
+import { FITTERS_PATH } from './welder-data.ts';
 import { NDT_BATCH_AREA, NDT_BATCH_PATH, NDT_BATCH_TITLE } from './ndt-batch.ts';
 
 export { PILOT_KEYS, splitPilotPath, type PilotKey };
@@ -59,7 +60,7 @@ export const PILOTS: Pilot[] = [
     { title: 'Dashboard', icon: 'start', items: [WELD_DASHBOARD], pinned: true },
     { title: 'Start', icon: 'start', items: [] },
     grouped('Welder data', 'welders',
-      section('Welders & Certificates', r('Welders', 'welders'), r('Certificates', 'certificate_types'))),
+      section('Personnel & Certificates', r('Welders', 'welders'), p('Fitters', FITTERS_PATH, { resources: ['welders'] }), r('Certificates', 'certificate_types'))),
     grouped('Technical Library', 'weld',
       section('Documents', r('PQR', 'pqr'), r('WPS', 'wps'), r('ITPs', 'itps')),
       section('Reference Lists', r('Weld Types', 'weld_types'), r('Coatings', 'coatings'), r('Welding Wires', 'welding_wires'), r('Weld Processes', 'weld_processes'))),

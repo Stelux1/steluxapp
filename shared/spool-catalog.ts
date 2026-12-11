@@ -19,15 +19,15 @@ export const SPOOL_CHOICE_MESSAGES = {
 };
 
 const text = (value: unknown) => String(value ?? '').trim();
+export const compareSpoolNames = (a: unknown, b: unknown) => text(a).localeCompare(text(b), 'en', { sensitivity: 'base' });
 const live = (rows: readonly Row[]) => rows.filter(row => !row._archived);
 
 /** One entry of the weld form's Spool select: a name, and the isometric's own spool record of that name when it has one. */
 export interface SpoolOption { name: string; spoolId?: string }
 
 /**
- * What the weld form's Spool select offers on one isometric: the catalog names enabled on its main project (in catalog
- * order, one entry per name) minus the names already used on another isometric of the same project, followed by the
- * names of this isometric's own spools that are not listed yet (a name used here stays offered, switched off or not).
+ * What the weld form's Spool select offers on one isometric: the catalog names enabled on its main project minus
+ * the names already used on another isometric of the same project, plus its own spool names, in alphabetical order.
  * `spoolsOfProject` are the spools of every isometric of the isometric's project.
  */
 export function spoolOptionsForIso(catalog: readonly Row[], enabledOnSite: (row: Row) => boolean, spoolsOfProject: readonly Row[], isoId: string): SpoolOption[] {
@@ -37,9 +37,9 @@ export function spoolOptionsForIso(catalog: readonly Row[], enabledOnSite: (row:
   const elsewhere = new Set(spools.filter(row => row.isoId !== isoId).map(row => text(row.name)).filter(name => name && !own.has(name)));
   const options: SpoolOption[] = [], listed = new Set<string>();
   const push = (name: string) => { listed.add(name); options.push(own.has(name) ? { name, spoolId: own.get(name) } : { name }); };
-  for (const row of [...live(catalog)].sort((a, b) => text(a.name).localeCompare(text(b.name), 'en', { numeric: true }))) { const name = text(row.name); if (name && !listed.has(name) && !elsewhere.has(name) && enabledOnSite(row)) push(name); }
-  for (const name of [...own.keys()].filter(name => !listed.has(name)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))) push(name);
-  return options;
+  for (const row of live(catalog)) { const name = text(row.name); if (name && !listed.has(name) && !elsewhere.has(name) && enabledOnSite(row)) push(name); }
+  for (const name of [...own.keys()].filter(name => !listed.has(name))) push(name);
+  return options.sort((a, b) => compareSpoolNames(a.name, b.name));
 }
 
 /**

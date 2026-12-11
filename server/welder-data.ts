@@ -68,7 +68,7 @@ export function prepareWelderData(store: Store, key: string, input: Record<strin
   }
   if (key === 'welders') {
     // Every welder has the Welder role (the form has no Role field); Welder 1 / Welder 2 only exist for a combination.
-    if (!existing && blank(merged.roleId)) { const role = store.list('roles').find(isWelderRole); if (role) next.roleId = role.id; }
+    if (!existing && merged.isFitter !== true && blank(merged.roleId)) { const role = store.list('roles').find(isWelderRole); if (role) next.roleId = role.id; }
     if (merged.combination !== true && ['combination', 'welder1Id', 'welder2Id'].some(name => name in input)) { next.welder1Id = ''; next.welder2Id = ''; }
   }
   if (key === 'material_types') next.isoAsme = isoAsmeLabel(merged);

@@ -472,5 +472,5 @@ export function IsoFlangesCard({ isoId }: { isoId: string }) {
   const own = flangeItems(activeRows(rows, 'flanges').filter(row => row.isoId === isoId), [], []);
   const byStatus = FLANGE_STATUSES.map(status => [status, own.filter(item => item.status === status).length] as const).filter(([, n]) => n > 0);
   return <section className="panel iso-flanges" aria-label="Flanges of this isometric"><div><strong>Flanges</strong><span className="count-pill">{count}</span>{byStatus.length > 0 && <small>{byStatus.map(([status, n]) => `${n} ${status.toLowerCase()}`).join(' · ')}</small>}</div>
-    <Link className="text-link" to={`/welding/flanges?isoId=${encodeURIComponent(isoId)}`}>{count ? 'Open in Flange Management' : 'Add in Flange Management'}</Link></section>;
+    <Link className="text-link" to={`/welding/flanges?isoId=${encodeURIComponent(isoId)}`} target="_blank" rel="noopener noreferrer" aria-label={count ? "Open Flange Management in a new tab" : "Add in Flange Management in a new tab"}>{count ? 'Open in Flange Management' : 'Add in Flange Management'}</Link></section>;
 }

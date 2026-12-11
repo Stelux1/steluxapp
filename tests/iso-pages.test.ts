@@ -197,10 +197,11 @@ test('hosted: Add new saves the edited header as a new isometric of the same pro
   const weldCount = f.store.list('welds').filter(weld => weld.isoId === source.id).length;
   assert.ok(weldCount > 0);
   const before = f.store.list('isometrics').length;
-  const plain = await f.request('/api/actions/add-new-isometric', 'POST', { isoId: source.id, projectId: source.projectId, values: { isoNo: 'STX-CW-001-N' } });
+  const plain = await f.request('/api/actions/add-new-isometric', 'POST', { isoId: source.id, projectId: source.projectId, values: { isoNo: 'STX-CW-001-N', itpId: source.itpId, itp2Id: source.itp2Id } });
   assert.equal(plain.status, 201, await plain.clone().text());
   const bare = ((await plain.json()).records as Row[])[0];
   assert.equal(bare.isoNo, 'STX-CW-001-N'); assert.equal(bare.projectId, source.projectId);
+  assert.deepEqual([bare.itpId, bare.itp2Id, bare.itpNo, bare.itpNo2], [source.itpId, source.itp2Id, source.itpNo, source.itpNo2]);
   assert.equal(f.store.list('welds').filter(weld => weld.isoId === bare.id).length, 0, 'nothing copied unless ticked');
   const withWelds = await f.request('/api/actions/add-new-isometric', 'POST', { isoId: source.id, projectId: source.projectId, values: { isoNo: 'STX-CW-001-W', pipingClass: 'X1' }, copyWelds: true });
   assert.equal(withWelds.status, 201, await withWelds.clone().text());

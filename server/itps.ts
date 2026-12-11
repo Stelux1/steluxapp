@@ -137,22 +137,23 @@ export function registerItpRoutes(app: Application, { store, documents, access, 
    * then linked to it. The new ITPs belong to that main project; ITPs of other main projects are neither matched nor linked.
    */
   app.post('/api/itps/import-from-isometrics', (req, res) => {
-    checkResourcePermission(req, 'itps', 'insert'); checkResourcePermission(req, 'isometrics', 'edit');
+    checkResourcePermission(req, 'itps', 'show'); checkResourcePermission(req, 'itps', 'insert'); checkResourcePermission(req, 'isometrics', 'edit');
     const actor = actorOf(req), siteId = activeSite(req);
     const result = store.transaction(() => {
       // Only the isometrics the request reaches are read and linked (sec1-008), and only those of the open main project.
       const projects = new Set(store.list('projects', true).filter(project => project.siteId === siteId).map(project => project.id));
       const lists = ownerRows('itps', key => store.list(key, true));
-      const plan = importFromIsometrics(scopeRows('isometrics', store.list('isometrics')).filter(iso => projects.has(String(iso.projectId))), store.list('itps').filter(itp => inOwnerSite('itps', itp, siteId, lists)));
+      const plan = importFromIsometrics(scopeRows('isometrics', store.list('isometrics')).filter(iso => projects.has(String(iso.projectId)) && canIsoEdit(req, iso)), store.list('itps').filter(itp => inOwnerSite('itps', itp, siteId, lists)), store.list('itp_projects'));
       const ids = new Map<string, string>();
       for (const entry of plan.create) ids.set(entry.number.toLowerCase(), store.create('itps', { siteId, number: entry.number, scope: entry.scope, ndtPercent: entry.ndtPercent, revision: entry.revision, active: true }, actor).id);
       let linked = 0;
       for (const link of plan.link) {
         const iso = store.get('isometrics', link.isoId);
-        if (!canIsoEdit(req, iso)) continue;
-        store.update('isometrics', iso.id, { [link.field]: ids.get(link.number.toLowerCase())! }, iso._version, actor); linked++;
+        const values = { [link.field]: link.itpId ?? ids.get(link.number.toLowerCase())! };
+        checkIsoWrite(store, 'isometrics', values, iso);
+        store.update('isometrics', iso.id, values, iso._version, actor); linked++;
       }
-      return { created: plan.create.length, linked };
+      return { created: plan.create.length, linked, ...(plan.review.length ? { review: plan.review } : {}) };
     });
     res.status(201).json(result);
   });

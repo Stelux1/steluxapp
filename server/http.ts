@@ -373,6 +373,9 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
     // Adjust quantity on a storehouse line: an administrator or an account ticked as Storehouse manager, on top of the area right.
     if (pilots && action.key === 'stock-adjust') { const adjuster = (req as unknown as AuthRequest).user; if (!mayAdjustQuantity(isAdministrator(adjuster), store.get('users', adjuster.id, true))) throw new AppError(403, ADJUST_REFUSED); }
     if(copyAcross)assertCopyInScope(store,store.get('users',(req as unknown as AuthRequest).user.id),req.body);
+    if (pilots && action.key === 'add-new-isometric' && req.body.values && typeof req.body.values === 'object' && !Array.isArray(req.body.values)) {
+      checkItpLinkAccess((req as unknown as AuthRequest).user, 'isometrics', req.body.values);
+    }
     // The add right of each part is that of the profile of the main project copied in (sec1-005): the request's own, else the target project's.
     if(copyAcross){const copyUser=(req as unknown as AuthRequest).user;let copySite=copyUser.siteId;if(!copySite){try{copySite=String(store.get('projects',req.body.projectId).siteId||'')||undefined;}catch{copySite=undefined;}}const parts=access.copyParts(copyUser.id,copySite);for(const [part,rule] of Object.entries(parts))if(req.body[part]===true&&!rule.allowed)throw new AppError(403,rule.reason||'Your permission profile does not allow this action.');}
     if (pilots && action.key === 'duplicate-site') { const parts = duplicateParts(req.body.parts ?? []); if (parts) for (const resource of duplicateReadResources(parts)) checkResourcePermission(req, resource); }
