@@ -38,7 +38,7 @@ function acceptanceBox(title: string, labels: string[], signature: EmbeddedImage
   };
 }
 /** A compact company signature line, repeated at the foot of every page. */
-function signatureLine(label: string, signature: EmbeddedImage, name: string | null): Block {
+export function signatureLine(label: string, signature: EmbeddedImage, name: string | null): Block {
   const HEIGHT = 30;
   return {
     height: () => HEIGHT,

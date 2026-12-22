@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
-import { AlertCircle, Download, FileText, Loader2 } from 'lucide-react';
-import { currentRevision } from '../shared/revisions.ts';
+import { Trash2, AlertCircle, Download, FileText, Loader2 } from 'lucide-react';
+import { currentRevision, revisionRemoval } from '../shared/revisions.ts';
 import { nextRevisionNumber, REVISION_DIALOGS, revisionInputType } from '../shared/iso-pages.ts';
 import type { Row } from '../shared/types.ts';
 import { useWorkspace,activeRows } from './context.tsx';
 import { Modal } from './components.tsx';
-import { api, ApiError, formatDate, apiUrl } from './api.ts';
+import { post, api, ApiError, formatDate, apiUrl } from './api.ts';
 
 /**
  * Add rev / Add ITP revision / Add ITP revision 2 (reference weld__iso__0001.txt:1291-1352): the current revisions with their
@@ -51,7 +51,51 @@ export function AddRevisionDialog({ iso, kind, onClose }: { iso: Row; kind: stri
 }
 
 export function DrawingRevisions({isoId}:{isoId:string}){
-  const {rows,openRecord}=useWorkspace();const revisions=activeRows(rows,'revisions').filter(r=>r.isoId===isoId).sort((a,b)=>b._createdAt.localeCompare(a._createdAt)||b.id.localeCompare(a.id));
+  const {rows, openRecord, refresh, notify, canRecord} = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const iso = activeRows(rows, 'isometrics').find(row => row.id === isoId);
+  const revisions=activeRows(rows,'revisions').filter(r=>r.isoId===isoId).sort((a,b)=>b._createdAt.localeCompare(a._createdAt)||b.id.localeCompare(a.id));
   const files=activeRows(rows,'attachments').filter(f=>f.entityType==='revisions'&&revisions.some(r=>r.id===f.entityId));
-  return <section className="drawing-revisions"><h3>Drawings & revisions</h3><div className="current-revisions">{['ISO','ITP','ITP 2'].map(type=><div key={type}><span>{type}</span><strong>Rev {currentRevision(rows,isoId,type)}</strong></div>)}</div>{revisions.length?<div className="table-scroll"><table className="data-table"><thead><tr><th>Document</th><th>Revision</th><th>Date</th><th>Comment</th><th>Drawing files</th></tr></thead><tbody>{revisions.map(revision=><tr key={revision.id}><td>{String(revision.type)}</td><td><button className="record-link" onClick={()=>openRecord('revisions',revision.id)}>{String(revision.revNo)}</button>{String(revision.revNo)===currentRevision(rows,isoId,String(revision.type))&&<small className="execution-subvalue">Current</small>}</td><td>{formatDate(revision.date)}</td><td>{String(revision.comment||'—')}</td><td>{files.filter(f=>f.entityId===revision.id).map(f=><a className="revision-document" key={f.id} target="_blank" rel="noopener noreferrer" href={apiUrl(`/files/${f.id}`)}><FileText size={15}/>{String(f.name)}<Download size={13}/></a>)}{!files.some(f=>f.entityId===revision.id)&&<span className="muted">No file attached</span>}</td></tr>)}</tbody></table></div>:<p className="muted">No drawing revisions recorded yet.</p>}</section>;
+  async function remove(revision: Row) {
+    if (!iso || busy) return;
+    const { currentId, replacement } = revisionRemoval(iso, revisions, revision);
+    const change = currentId === revision.id ? ' Current revision will be ' + replacement + '.' : '';
+    if (!window.confirm('Delete ' + revision.type + ' revision ' + revision.revNo + ' from ' + iso.isoNo + '? Its attached files will be archived.' + change)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await post('/revisions/' + revision.id + '/delete', { _version: revision._version, isoVersion: iso._version });
+      await refresh();
+      notify('Revision deleted.');
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const canDelete = (row: Row) => Boolean(iso && canRecord('revisions', 'delete', row));
+  const actions = revisions.some(canDelete);
+  return <section className="drawing-revisions">
+    <h3>Drawings & revisions</h3>
+    <div className="current-revisions">{['ISO','ITP','ITP 2'].map(type =>
+      <div key={type}><span>{type}</span><strong>Rev {currentRevision(rows, isoId, type)}</strong></div>)}</div>
+    {error && <p role="alert">{error}</p>}
+    {revisions.length ? <div className="table-scroll"><table className="data-table">
+      <thead><tr><th>Document</th><th>Revision</th><th>Date</th><th>Comment</th><th>Drawing files</th>{actions && <th>Actions</th>}</tr></thead>
+      <tbody>{revisions.map(revision => {
+        const attached = files.filter(f => f.entityId === revision.id);
+        const label = 'Delete ' + revision.type + ' revision ' + revision.revNo;
+        return <tr key={revision.id}>
+          <td>{String(revision.type)}</td>
+          <td><button className="record-link" onClick={() => openRecord('revisions', revision.id)}>{String(revision.revNo)}</button>
+            {iso && revisionRemoval(iso, revisions, revision).currentId === revision.id && <small className="execution-subvalue">Current</small>}</td>
+          <td>{formatDate(revision.date)}</td><td>{String(revision.comment || '—')}</td>
+          <td>{attached.map(f => <a className="revision-document" key={f.id} target="_blank" rel="noopener noreferrer" href={apiUrl('/files/' + f.id)}><FileText size={15}/>{String(f.name)}<Download size={13}/></a>)}
+            {!attached.length && <span className="muted">No file attached</span>}</td>
+          {actions && <td>{canDelete(revision) && <button type="button" className="icon-btn" disabled={busy} title={label} aria-label={label} onClick={() => void remove(revision)}><Trash2 size={16}/></button>}</td>}
+        </tr>;
+      })}</tbody>
+    </table></div> : <p className="muted">No drawing revisions recorded yet.</p>}
+  </section>;
 }

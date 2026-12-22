@@ -1,5 +1,6 @@
+import { lislReportHeader, signatureLine } from './lisl.ts';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { GREY_LINE, PdfBuilder, WHITE, lineHeight, spacer, stack, textBlock, type Block, type Canvas, type EmbeddedImage, type FontName, type Layout, type PageSetup, type TableSpec } from './engine.ts';
+import { columns as pdfColumns, GREY_LINE, PdfBuilder, WHITE, lineHeight, spacer, stack, textBlock, type Block, type Canvas, type EmbeddedImage, type FontName, type Layout, type PageSetup, type TableSpec } from './engine.ts';
 import { generationStamp } from './document.ts';
 import { pdfText, wrapText } from './text.ts';
 import { companyForDocuments, type CompanyForDocuments } from './company.ts';
@@ -33,7 +34,7 @@ export function textMeasure(): Promise<Measure> {
 
 // ----- data model ------------------------------------------------------------------------------------------------------
 /** One material side of a weld. */
-export interface OwnerSide { index: string; charge: string; item: string; dn: string; wt: string; type: string; coating: string; /** Insertion length of the side (weld entry). */ installed: string; description: string; pos: string }
+export interface OwnerSide { schedule: string; attest: string; index: string; charge: string; item: string; dn: string; wt: string; type: string; coating: string; /** Insertion length of the side (weld entry). */ installed: string; description: string; pos: string }
 export interface OwnerWire { name: string; mm: string }
 export interface OwnerWeld {
   weldNo: string; typeName: string; location: string; joint: string;
@@ -80,6 +81,7 @@ export function ownerModel(rows: Record<string, Row[]>, isoId: string, type: Lis
       const certificate = find('certifications', weld[`certificate${i}Id`]), material = find('materials', weld[`material${i}Id`] || certificate?.materialId);
       const present = Boolean(certificate || material);
       return {
+        schedule: values[`Schedule ${i}`] ?? '', attest: entry.attest[i - 1],
         index: values[`Index No ${i}`] ?? '', charge: values[`Charge No ${i}`] ?? '', item: text(material?.materialNo), dn: dnOfInch(certificate?.diameter || material?.dia),
         wt: values[`Wall thickness ${i}`] ?? '', type: present ? [text(find('material_types', certificate?.materialTypeId || material?.typeId)?.name), text(base.iso.material)].filter(Boolean).join(' ') : '',
         coating: text(find('coatings', weld[`coating${i}Id`])?.name), installed: text(weld[i === 1 ? 'insLength' : 'insLength2']), description: values[`Material ${i}`] ?? '', pos: values[`Pos ${i}`] ?? '',
@@ -302,7 +304,7 @@ export interface OwnerParts {
   /** Above the table on every page (frames); the header bands of the columns are added by the renderer. */
   header: Block; columns: OwnerColumn[]; bands: Span[][]; size: number;
   /** After the table, each as a whole. */
-  after: Block[]; wps?: TableSpec;
+  footer?: Block; after: Block[]; wps?: TableSpec;
 }
 export interface OwnerDocument { title: string; page: PageSetup; generatedAt: Date; welds: OwnerWeld[]; record: boolean; build(pdf: PdfBuilder, state: PageState): Promise<OwnerParts> }
 /**
@@ -316,6 +318,7 @@ export async function renderOwnerDocument(definition: OwnerDocument): Promise<{ 
     const state: PageState = { page: 0, total };
     const parts = await definition.build(pdf, state);
     pdf.setFooter(generationStamp(definition.generatedAt));
+    if (parts.footer) pdf.setFooterBlock(parts.footer);
     pdf.setHeader(stack([parts.header, bandBlock(parts.columns.map(column => column.weight), parts.bands, parts.size)]));
     pdf.addTable(ownerTable(parts.columns, definition.welds, definition.record, pdf.contentWidth, parts.size, measure));
     for (const block of parts.after) { pdf.space(8); pdf.add(block); }
@@ -366,24 +369,56 @@ export const wpsRows = (model: OwnerModel, pick: (wps: OwnerModel['wps'][number]
 export function lislGuPdf(input: OwnerFormInput) {
   const { model } = input, texts = ownerFormTexts(model.site, 'gu');
   const right: OwnerColumn[] = [
-    { header: ['Weld No.'], weight: 30, cell: weld => [weld.weldNo, weld.typeName].filter(Boolean).join('\n') },
+    { header: ['Weld No.'], weight: 30, cell: weld => [weld.weldNo, [weld.typeName, weld.joint].filter(Boolean).join('/')].filter(Boolean).join('\n') },
     { header: ['Welders'], weight: 32, cell: (weld, record) => recorded(record, weld.welders.filter(Boolean).join(', ')) },
     { header: ['Date'], weight: 36, cell: (weld, record) => recorded(record, weld.date) },
     { header: ['WPS'], weight: 48, cell: (weld, record) => recorded(record, weld.wps) },
     ...ndtPairColumns('gu', 14, 40),
     { header: ['Field', 'coating', 'weld'], weight: 30, cell: weld => weld.weldCoating },
   ];
-  const columns = [...materialColumns(), ...right], first = 9 + 4;
+  const materials = materialColumns();
+  // A material type can already include the full pipe grade.
+  const grade = String(model.base.iso.material ?? '').trim();
+  const quality = (side: OwnerSide) => grade && side.type === grade + ' ' + grade ? grade : side.type;
+  materials[5].cell = weld => [quality(weld.sides[0]), quality(weld.sides[1])];
+  materials.splice(5, 0,
+    { header: ['Sch.'], weight: 21, side: true, cell: weld => [weld.sides[0].schedule, weld.sides[1].schedule] },
+    { header: ['Attest number'], weight: 50, side: true, cell: (weld, record) => record ? [weld.sides[0].attest, weld.sides[1].attest] : ['', ''] },
+  );
+  const columns = [...materials, ...right], first = materials.length + 4;
   const ndtEnd = first + 2 * NDT_FORM_COLUMNS.gu.length - 1;
   return renderOwnerDocument({
     title: `ISO ${String(model.base.iso.isoNo ?? '')} - LISL Report`, page: { ...OWNER_PAGE, size: 'A3' }, generatedAt: input.generatedAt, welds: model.welds, record: input.options.weldRecord,
     async build(pdf, state) {
       const { image, name } = await signatureOf(pdf, input);
+      const { base, site } = model;
+      const iso = base.iso;
+      const xRay = String(iso.xRay ?? '').trim();
+      const header = await lislReportHeader(pdf, 'LISL Report', {
+        ...base, iso: { ...iso, xRay: xRay && !xRay.includes('%') ? xRay + '%' : xRay },
+      }, input.company);
+      const summary = frameRow([
+        { block: stack([
+          textBlock('WELDING REPORT STATIONS/INSTALLATIONS', { size: 8, font: 'bold' }),
+          textBlock('Project: ' + String(site?.name ?? ''), { size: 7.5 }),
+          ...texts.specLines.map(line => textBlock(line, { size: 7 })),
+        ]), width: { fill: 1 } },
+        { block: labelColumns([
+          ['Installation no.', String(iso.irn ?? '')], ['Diameter', String(iso.nomDiameter ?? '')],
+          ['Paint spec.', String(iso.paintSpec ?? '')], ['ITP no:', [iso.itpNo, iso.itpNo2].filter(Boolean).join(' / ')],
+        ], 2, { labelWidth: 60 }), width: { fill: 1.5 } },
+        { block: labelLines(documentLines(texts), { state, labelWidth: 48 }), width: 200 },
+      ], { pad: 5 });
+      const acceptance = pdfColumns(['Acceptance / examine prefabrication', 'Acceptance / examine assembly'].map(title => ({
+        block: stack([textBlock(title, { size: 9, font: 'bold' }), spacer(4), signatureGroups(model, input.company, image, name)]),
+        width: { fill: 1 },
+      })), 14);
       return {
-        header: guMvHeader(model, texts, input.company, state), columns, size: 5.5,
+        header: stack([header, summary, spacer(5)]), columns, size: 5.8,
+        footer: image ? signatureLine(texts.parties[0] || input.company?.company.name || 'Contractor', image, name) : undefined,
         bands: [[MATERIAL_BAND, { label: 'Not Destructive Test', from: first, to: ndtEnd }], ndtMethodBand('gu', first)],
-        after: [signatureGroups(model, input.company, image, name)],
-        wps: wpsTable(['WPS code', 'WPS name', 'Definition'], wpsRows(model, wps => [wps.method, wps.name]), [1, 2, 7]),
+        after: [acceptance],
+        wps: !input.options.weldRecord ? undefined : wpsTable(['WPS code', 'WPS name', 'Definition'], wpsRows(model, wps => [wps.method, wps.name]), [1, 2, 7]),
       };
     },
   });

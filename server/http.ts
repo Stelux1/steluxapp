@@ -1,3 +1,4 @@
+import { revisionRemoval } from '../shared/revisions.ts';
 import { checkItpLinkAccess } from './itp-dashboard.ts';
 import { assertItpDeletable, checkIsoWrite, registerItpRoutes, syncItpXRay } from './itps.ts';
 import express, { type Request, type Response, type NextFunction, type RequestHandler } from 'express';
@@ -498,6 +499,23 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
   app.post('/api/spool-names/import/preview', spoolFile.single('file'), spoolImport(false));
   app.post('/api/spool-names/import', spoolFile.single('file'), spoolImport(true));
   const disk = keepSiteScope(documents.upload);
+  if (!availability || pilots) app.post('/api/revisions/:id/delete', (req, res) => {
+    const actor = actorOf(req);
+    store.transaction(() => {
+      const revision = access.record('revisions', req.params.id);
+      checkResourcePermission(req, 'revisions', 'delete', revision);
+      const iso = access.record('isometrics', revision.isoId);
+      const { field, currentId, replacement } = revisionRemoval(iso, store.list('revisions'), revision);
+      if (iso._version !== req.body.isoVersion) throw new AppError(409, 'The drawing changed. Refresh and try again.');
+      // Keep the original file and audit trail. Active material changes referencing this revision block the transaction.
+      store.archive('revisions', revision.id, req.body._version, actor);
+      for (const file of store.list('attachments')) {
+        if (file.entityType === 'revisions' && file.entityId === revision.id) store.archive('attachments', file.id, file._version, actor);
+      }
+      if (currentId === revision.id) store.update('isometrics', iso.id, { [field]: replacement }, iso._version, actor);
+    });
+    res.json({ deleted: true });
+  });
   app.post('/api/revisions',disk.single('file'),(req,res)=>{
     try{
       access.input('revision',req.body,true);checkActionPermission(req,'revision',req.body);if(req.file)checkResourcePermission(req,'revisions','import');

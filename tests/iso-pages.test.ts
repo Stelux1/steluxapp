@@ -138,6 +138,7 @@ test('hosted: an isometric is deleted at any time by users with the Delete right
   await reader.signIn('Iso reader', { generalPermission: 'Read only', materialsPermission: 'Read only', weldingPermission: 'Read only' });
   assert.equal((await reader.request('/api/records/isometrics/iso-1/archive', 'POST', { _version: reader.store.get('isometrics', 'iso-1')._version })).status, 403);
   assert.equal(reader.store.get('isometrics', 'iso-1')._archived, false);
+  assert.equal((await reader.request('/api/revisions/revision-iso-1/delete', 'POST', { _version: 1, isoVersion: 1 })).status, 403);
   // The admin deletes it although it has welds, materials and started work.
   const deleted = await f.request('/api/records/isometrics/iso-1/archive', 'POST', { _version: withWelds._version });
   assert.equal(deleted.status, 200, await deleted.clone().text());
@@ -242,4 +243,43 @@ test('hosted: Add rev saves the file, the next number and the comment in one req
   assert.equal((await f.request('/api/revisions', 'POST', image)).status, 422);
   const forged = new FormData(); forged.set('isoId', iso.id); forged.set('type', 'ISO'); forged.set('revNo', '98'); forged.set('previousRev', 'x');
   assert.equal((await f.request('/api/revisions', 'POST', forged)).status, 404);
+  const url = '/api/revisions/' + revision.id + '/delete';
+  const body = { _version: revision._version, isoVersion: f.store.get('isometrics', iso.id)._version };
+  assert.equal((await f.request(url, 'POST', { ...body, isoVersion: iso._version })).status, 409);
+  assert.equal((await f.request(url, 'POST', { ...body, _version: 0 })).status, 409);
+  assert.equal(f.store.get('attachments', file.id).name, 'drawing.pdf');
+  const deleted = await f.request(url, 'POST', body);
+  assert.equal(deleted.status, 200, await deleted.text());
+  assert.equal(f.store.get('isometrics', iso.id).revNo, iso.revNo);
+  assert.ok(f.store.get('revisions', revision.id, true)._archived);
+  assert.ok(f.store.get('attachments', file.id, true)._archived);
+  assert.equal((await f.request(url, 'POST', body)).status, 404);
+});
+
+test('removing an older drawing leaves the current one intact, and ITP 2 rolls back independently', async t => {
+  const f = await hostedFixture(t);
+  const isoId = 'iso-2';
+  const iso = () => f.store.get('isometrics', isoId);
+  async function add(type: string, revNo: string) {
+    const response = await f.request('/api/revisions', 'POST', { isoId, type, revNo, date: '2026-12-22' });
+    assert.equal(response.status, 201, await response.clone().text());
+    return (await response.json()).record as Row;
+  }
+  async function remove(row: Row) {
+    const response = await f.request('/api/revisions/' + row.id + '/delete', 'POST', {
+      _version: row._version, isoVersion: iso()._version,
+    });
+    assert.equal(response.status, 200, await response.text());
+  }
+  const older = await add('ISO', '3');
+  const newer = await add('ISO', '4');
+  await add('ITP 2', '1');
+  const itp = await add('ITP 2', '2');
+  await remove(older);
+  assert.equal(iso().revNo, '4');
+  await remove(itp);
+  assert.equal(iso().itp2RevNo, '1');
+  assert.equal(iso().revNo, '4');
+  await remove(newer);
+  assert.equal(iso().revNo, '2');
 });

@@ -12,3 +12,14 @@ export function materialQuantityLog(rows:Record<string,Row[]>,requirement:Row){
   const changes=(rows.material_quantity_changes||[]).filter(r=>!r._archived&&r.requirementId===requirement.id).sort((a,b)=>Number(a.sequence)-Number(b.sequence));
   return {beginning:Number(changes[0]?.previousQuantity??requirement.quantity),current:Number(requirement.quantity),changes};
 }
+
+/** Revision numbers may be alphanumeric or reused. Resolve the actual current row before removing it. */
+export function revisionRemoval(iso: Row, revisions: Row[], target: Row) {
+  const field = revisionField(String(target.type));
+  const history = revisions.filter(r => !r._archived && r.isoId === iso.id && r.type === target.type)
+    .sort((a, b) => b._createdAt.localeCompare(a._createdAt) || b.id.localeCompare(a.id));
+  const current = history.find(r => r.revNo === (iso[field] ?? history[0]?.revNo));
+  const remaining = history.filter(r => r.id !== target.id);
+  const previous = remaining.find(r => r.revNo === target.previousRev) ?? remaining[0];
+  return { field, currentId: current?.id, replacement: String(previous?.revNo ?? '0') };
+}

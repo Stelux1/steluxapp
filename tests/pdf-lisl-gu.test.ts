@@ -134,7 +134,7 @@ test('each form: page size and orientation, header labels, weld numbers, materia
     'lisl-gu-rev3': [String(site.lislRevOwnerLine), String(site.lislRevDocNo), String(site.lislRevVersion)],
   };
   const labels: Record<string, string[]> = {
-    'lisl-gu': ['WELDING REPORT STATIONS/INSTALLATIONS', 'Project: North fabrication yard', 'Doc.', 'Procedure', 'Page', '1 of 1', 'Installation no.', 'IRN-101', 'Drawing No', 'STX-CW-001 Rev. 2', 'Diameter', 'ITP no:', 'ITP-01 / ITP-NDT-01', 'PED Cat.:', 'X Ray:', '10%', 'Section', 'STX-2401', 'Paint spec.', 'Section description', 'Cooling water expansion', 'Identifications code', 'Not Destructive Test', 'VT', 'PA', 'RT', 'PWHT', 'US weld', 'ToFD', 'MT/PT bevel', 'MT/PT', 'Weld No.', 'Welders', 'WPS', 'Diam.', 'WT', 'Pipe', 'Description', 'POS', 'Rep.', 'Compiled by:', 'Signature:', 'NLP Operations', 'WPS code', 'WPS name', 'Definition', 'STX-WPS-141-01', '141'],
+    'lisl-gu': ['WELDING REPORT STATIONS/INSTALLATIONS', 'Project: North fabrication yard', 'Doc.', 'Procedure', 'Page', '1 of 1', 'Installation no.', 'IRN-101', 'LISL Report', 'Iso number', 'STX-CW-001 Rev. 2', 'Diameter', 'ITP no:', 'ITP-01 / ITP-NDT-01', 'PED Cat.-Mod', 'X Ray %', '10%', 'Intern prj. no.', 'STX-2401', 'Paint spec.', 'Project description', 'Sch.', 'Attest number', 'Acceptance / examine prefabrication', 'Acceptance / examine assembly', 'Cooling water expansion', 'Identifications code', 'Not Destructive Test', 'VT', 'PA', 'RT', 'PWHT', 'US weld', 'ToFD', 'MT/PT bevel', 'MT/PT', 'Weld No.', 'Welders', 'WPS', 'Diam.', 'WT', 'Pipe', 'Description', 'POS', 'Rep.', 'Compiled by:', 'Signature:', 'NLP Operations', 'WPS code', 'WPS name', 'Definition', 'STX-WPS-141-01', '141'],
     'lisl-mv': ['WELDING REPORT STATIONS/INSTALLATIONS', 'Installation no.', 'Consumable details', 'Location', 'Joint', 'Welder', 'Wire 1', 'mm', 'Wire 2', 'Fit-up', 'PMI', 'MT/PT bevel', 'WPS name', 'WPS process', 'Definition', '2.4', 'Compiled by:'],
     'lisl-gu-rev2': ['Pre-commissioning', 'WELDING REPORT (HEAT TRANSPORT) PIPES AND INSTALLATIONS', 'Project site', 'Project No.', 'Visual inspection report(s)', 'Location or line number', 'Drawing No.', 'Page', '1 of 1', 'Identification mark', 'Non-destructive testing', 'AUT/Phased Array', 'Radiography', 'US dubb.', 'US las', 'ToFD', 'MT bevel', 'MT cap', 'VT-no.', 'Construction Supervisor', 'Signature', 'Date', 'Contractor', 'Client', "Inspector's Stamp"],
     'lisl-gu-rev3': ['Pre-commissioning', 'WELDING REPORT (HEAT TRANSPORT) PIPES AND INSTALLATIONS', 'Project site', 'Project No.', 'Location or line number', 'Drawing No.', 'Page', 'Non-destructive testing', 'Construction Supervisor', "Inspector's Stamp"],
@@ -238,6 +238,8 @@ test('Weld record off leaves the recorded cells empty; Type filters welds by loc
   for (const weld of shop) assert.ok(!onlyField.includes(String(weld.weldNo)));
   assert.equal((await f.admin.request('/pdf/lisl-gu?isoId=iso-1&type=Everything', { pilot: 'weld' })).status, 422);
   const recorded = await printed('weldRecord=1'), blank = await printed('weldRecord=0');
+  assert.ok(recorded.includes('ATT-26-1184') && !blank.includes('ATT-26-1184'));
+  assert.ok(recorded.includes('WPS code') && !blank.includes('WPS code'));
   assert.ok(recorded.includes('RT-2026-001') && !blank.includes('RT-2026-001'));
   assert.ok(recorded.includes('01.10.2026') && !blank.includes('01.10.2026'));
   assert.ok(blank.includes(String(welds[0].weldNo)));
