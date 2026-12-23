@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { PQR_PART } from '../shared/pqr-transfer.ts';
 import type { Row } from '../shared/types.ts';
 import { api, apiBlob, apiUrl } from './api.ts';
@@ -18,6 +18,9 @@ export async function uploadLargePdf(id: string, file: File, progress: (value:st
 export function PqrFile({item}:{item:Row}) {
   const size = Number(item.size), name = String(item.name);
   const [busy,setBusy] = useState(false), [error,setError] = useState('');
+  const [ready,setReady] = useState<{id:string,url:string}>();
+  useEffect(() => () => { if (ready) URL.revokeObjectURL(ready.url); }, [ready]);
+  if (ready && ready.id === item.id) return <a className="text-link" href={ready.url} download={name}>Save {name}</a>;
   if (size <= PQR_PART || !/\.pdf$/i.test(name)) return <a className="text-link" href={apiUrl('/files/'+item.id)} target="_blank" rel="noopener noreferrer">{name}</a>;
   async function open() {
     setBusy(true); setError('');
@@ -30,10 +33,8 @@ export function PqrFile({item}:{item:Row}) {
       }
       if (!(await parts[0].slice(0,1024).text()).includes('%PDF-')) throw new Error('Invalid PDF.');
       const url = URL.createObjectURL(new Blob(parts,{type:'application/pdf'}));
-      const link = document.createElement('a');
-      link.download = name; link.href=url; link.click();
-      setTimeout(() => URL.revokeObjectURL(url),60000);
+      setReady({id:item.id,url});
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  return <><button type="button" className="text-link" disabled={busy} onClick={() => void open()}>{busy ? 'Downloading…' : 'Download '+name}</button>{error && <small role="alert">{error}</small>}</>;
+  return <><button type="button" className="text-link" disabled={busy} onClick={() => void open()}>{busy ? 'Preparing PDF…' : 'Prepare download for '+name}</button>{error && <small role="alert">{error}</small>}</>;
 }
