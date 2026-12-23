@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Trash2, AlertCircle, Download, FileText, Loader2 } from 'lucide-react';
 import { currentRevision, revisionRemoval } from '../shared/revisions.ts';
-import { nextRevisionNumber, REVISION_DIALOGS, revisionInputType } from '../shared/iso-pages.ts';
+import { directDrawing, nextRevisionNumber, REVISION_DIALOGS, revisionInputType } from '../shared/iso-pages.ts';
 import type { Row } from '../shared/types.ts';
 import { useWorkspace,activeRows } from './context.tsx';
 import { Modal } from './components.tsx';
@@ -57,6 +57,22 @@ export function DrawingRevisions({isoId}:{isoId:string}){
   const iso = activeRows(rows, 'isometrics').find(row => row.id === isoId);
   const revisions=activeRows(rows,'revisions').filter(r=>r.isoId===isoId).sort((a,b)=>b._createdAt.localeCompare(a._createdAt)||b.id.localeCompare(a.id));
   const files=activeRows(rows,'attachments').filter(f=>f.entityType==='revisions'&&revisions.some(r=>r.id===f.entityId));
+  const originals = activeRows(rows, 'attachments').filter(file => directDrawing(file, isoId));
+  async function removeFile(file: Row) {
+    if (!iso || busy || !window.confirm('Remove ' + file.name + ' from ' + iso.isoNo + '? The isometric, revisions and welds will be kept.')) return;
+    setBusy(true); setError('');
+    try {
+      await post('/drawings/' + file.id + '/delete', { isoId, _version: file._version });
+      await refresh(); notify('Drawing file removed.');
+    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+  }
+  function drawing(file: Row, revision?: Row) {
+    return <div key={file.id} style={{display:'flex',alignItems:'center',gap:8}}>
+      {!revision && <strong>{String(file.documentType)}</strong>}
+      <a className="revision-document" target="_blank" rel="noopener noreferrer" href={apiUrl('/files/' + file.id)}><FileText size={15}/>{String(file.name)}<Download size={13}/></a>
+      {(revision ? canDelete(revision) : iso && canRecord('isometrics','delete',iso)) && <button type="button" className="icon-btn" title="Remove file only" aria-label={'Remove file ' + file.name} disabled={busy} onClick={() => void removeFile(file)}><Trash2 size={16}/></button>}
+    </div>;
+  }
   async function remove(revision: Row) {
     if (!iso || busy) return;
     const { currentId, replacement } = revisionRemoval(iso, revisions, revision);
@@ -81,6 +97,7 @@ export function DrawingRevisions({isoId}:{isoId:string}){
     <div className="current-revisions">{['ISO','ITP','ITP 2'].map(type =>
       <div key={type}><span>{type}</span><strong>Rev {currentRevision(rows, isoId, type)}</strong></div>)}</div>
     {error && <p role="alert">{error}</p>}
+    {originals.map(file => drawing(file))}
     {revisions.length ? <div className="table-scroll"><table className="data-table">
       <thead><tr><th>Document</th><th>Revision</th><th>Date</th><th>Comment</th><th>Drawing files</th>{actions && <th>Actions</th>}</tr></thead>
       <tbody>{revisions.map(revision => {
@@ -91,7 +108,7 @@ export function DrawingRevisions({isoId}:{isoId:string}){
           <td><button className="record-link" onClick={() => openRecord('revisions', revision.id)}>{String(revision.revNo)}</button>
             {iso && revisionRemoval(iso, revisions, revision).currentId === revision.id && <small className="execution-subvalue">Current</small>}</td>
           <td>{formatDate(revision.date)}</td><td>{String(revision.comment || '—')}</td>
-          <td>{attached.map(f => <a className="revision-document" key={f.id} target="_blank" rel="noopener noreferrer" href={apiUrl('/files/' + f.id)}><FileText size={15}/>{String(f.name)}<Download size={13}/></a>)}
+          <td>{attached.map(file => drawing(file, revision))}
             {!attached.length && <span className="muted">No file attached</span>}</td>
           {actions && <td>{canDelete(revision) && <button type="button" className="icon-btn" disabled={busy} title={label} aria-label={label} onClick={() => void remove(revision)}><Trash2 size={16}/></button>}</td>}
         </tr>;

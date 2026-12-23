@@ -20,3 +20,7 @@ button.iso-started-link{cursor:pointer}
 .iso-overview-text-filters { grid-column: 1 / -1; }
 .iso-overview-text-filters > summary { cursor: pointer; width: fit-content; }
 .iso-overview-text-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 14px; margin-top: 8px; }
+
+.iso-selection{display:flex;align-items:center;gap:12px;padding:8px 16px;font-size:13px}
+.data-table.iso-overview-table .select-cell{position:sticky;left:0;background:var(--surface,#fff);z-index:2;box-shadow:1px 0 0 #dde3eb}
+.data-table.iso-overview-table th.select-cell{z-index:3}

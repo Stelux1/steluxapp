@@ -84,7 +84,7 @@ export function IsometricExecution() {
         <SearchInput value={query} onChange={value => { setQuery(value); setPage(0); }} placeholder="Search"/></div>
       <Failure message={error} onClose={() => setError('')}/>
       {!phaseId && <div className="table-footer"><span>No operation phase is named {type}. Add it under Operation phases to use this type.</span></div>}
-      <TableScroll><table className="data-table execution-table"><thead><tr><th>Project</th><th>ISO</th><th>Piping class</th><th>Priority</th><th>Drawing no. 1</th><th>Chemical clean</th><th>Mat.status</th><th className="actions-cell">Options</th></tr></thead>
+      <TableScroll><table className="data-table execution-table"><thead><tr><th>Project</th><th>ISO</th><th>Piping class</th><th>Priority</th><th>P & ID no.</th><th>Chemical clean</th><th>Mat.status</th><th className="actions-cell">Options</th></tr></thead>
         <tbody>{shown.map(entry => { const iso = entry.iso; const reserved = reservedOf(iso.id);
           return <tr key={iso.id}><td>{label('projects', iso.projectId)}</td>
             <td><button className="record-link" onClick={() => openRecord('isometrics', iso.id)}>{String(iso.isoNo)}</button></td>

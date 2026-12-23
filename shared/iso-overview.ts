@@ -20,7 +20,7 @@ export interface IsoOverviewColumn {
 export const ISO_OVERVIEW_COLUMNS: IsoOverviewColumn[] = [
   { key: 'isoNo', label: 'ISO', sortable: true }, { key: 'irn', label: 'IRN', sortable: true }, { key: 'revNo', label: 'Rev. no.', sortable: true },
   { key: 'itpNo', label: 'ITP No', sortable: true }, { key: 'assetTag', label: 'Asset tag', sortable: true }, { key: 'pipingClass', label: 'Piping class', sortable: true },
-  { key: 'drawingNo', label: 'Drawing no. 1', sortable: true }, { key: 'noBo', label: 'NoBo', sortable: true, kind: 'mark' }, { key: 'xRay', label: 'X Ray %', sortable: true },
+  { key: 'drawingNo', label: 'P & ID no.', sortable: true }, { key: 'noBo', label: 'NoBo', sortable: true, kind: 'mark' }, { key: 'xRay', label: 'X Ray %', sortable: true },
   { key: 'qa', label: 'QA', sortable: false, kind: 'qa' }, { key: 'pwht', label: 'PWHT', sortable: true, kind: 'mark' }, { key: 'priority', label: 'Priority', sortable: true },
   { key: 'status', label: 'Status', sortable: true, kind: 'status' }, { key: 'started', label: 'Started', sortable: true, kind: 'started' },
   { key: 'options', label: 'Options', sortable: false, kind: 'options' },

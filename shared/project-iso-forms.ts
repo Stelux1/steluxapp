@@ -49,7 +49,7 @@ export function hostedProjectResource(resource: Resource): Resource {
 
 /** Labels of the reference (the same in Add and Edit); the Memo label differs, see `isometricFormFields`. */
 export const ISO_FORM_LABELS: Record<string, string> = {
-  isoNo: 'Iso number', irn: 'IRN', revNo: 'Revision number', itpId: 'ITP Shop', itp2Id: 'ITP Field', assetTag: 'Asset tag', drawingNo: 'Drawing no. 1', date: 'Date',
+  isoNo: 'Iso number', irn: 'IRN', revNo: 'Revision number', itpId: 'ITP Shop', itp2Id: 'ITP Field', assetTag: 'Asset tag', drawingNo: 'P & ID no.', date: 'Date',
   noBoReg: 'NoBo Reg. no.', noBoSerial: 'NoBo serial', pipingClass: 'Piping class', testPressure: 'Test pressure', testSystemId: 'Test system', testMedium: 'Test medium',
   xRay: 'X Ray %', ndtnorm: 'NDT norm', ped: 'PED Cat.-Mod', nomDiameter: 'Nom. diameter', material: 'Material', paintSpec: 'Paint spec.', ral: 'RAL',
   insulation: 'Insulation', elevation: 'Elevation', xaxis: 'X axis', yaxis: 'Y axis', zone: 'Zone / Area', priority: 'Priority', chemicalClean: 'Chemical clean',

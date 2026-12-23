@@ -16,14 +16,14 @@ export const isEnStandard = (site: Values | null | undefined) => diameterStandar
 /** One line of the client's chart: the nominal pipe size as the catalog names it (`1.1/4"`), its inch value, its DN and its outside diameter (mm). */
 export interface ChartSize { inchName: string; inch: number; dn: number; od: number }
 const line = (inchName: string, inch: number, dn: number, od: number): ChartSize => ({ inchName, inch, dn, od });
-/** The 36 sizes of the chart in its order. Outside diameters are those of the catalog's inch rows (ASME B36.10); 1/8", 1/4" and 3/8" have none there. */
+/** The 36 sizes of the chart in its order. DN and OD from Weld diametar.xlsx. */
 export const DIAMETER_CHART: readonly ChartSize[] = [
   line('1/8"', 0.125, 6, 10.3), line('1/4"', 0.25, 8, 13.7), line('3/8"', 0.375, 10, 17.1), line('1/2"', 0.5, 15, 21.3), line('3/4"', 0.75, 20, 26.7), line('1"', 1, 25, 33.4),
   line('1.1/4"', 1.25, 32, 42.2), line('1.1/2"', 1.5, 40, 48.3), line('2"', 2, 50, 60.3), line('2.1/2"', 2.5, 65, 73), line('3"', 3, 80, 88.9), line('3.1/2"', 3.5, 90, 101.6),
-  line('4"', 4, 100, 114.3), line('5"', 5, 125, 141.3), line('6"', 6, 150, 168.3), line('8"', 8, 200, 219.1), line('10"', 10, 250, 273), line('12"', 12, 300, 323.8),
-  line('14"', 14, 350, 355.6), line('16"', 16, 400, 406.4), line('18"', 18, 450, 457), line('20"', 20, 500, 508), line('22"', 22, 550, 559), line('24"', 24, 600, 610),
-  line('26"', 26, 650, 660), line('28"', 28, 700, 711), line('30"', 30, 750, 762), line('32"', 32, 800, 813), line('34"', 34, 850, 864), line('36"', 36, 900, 914),
-  line('38"', 38, 950, 965), line('40"', 40, 1000, 1016), line('42"', 42, 1050, 1067), line('44"', 44, 1100, 1118), line('46"', 46, 1150, 1168), line('48"', 48, 1200, 1219),
+  line('4"', 4, 100, 114.3), line('5"', 5, 125, 141.3), line('6"', 6, 150, 168.3), line('8"', 8, 200, 219.1), line('10"', 10, 250, 273.1), line('12"', 12, 300, 323.9),
+  line('14"', 14, 350, 355.6), line('16"', 16, 400, 406.4), line('18"', 18, 450, 457.2), line('20"', 20, 500, 508), line('22"', 22, 550, 558.8), line('24"', 24, 600, 609.6),
+  line('26"', 26, 650, 660.4), line('28"', 28, 700, 711.2), line('30"', 30, 750, 762), line('32"', 32, 800, 812.8), line('34"', 34, 850, 863.6), line('36"', 36, 900, 914.4),
+  line('38"', 38, 950, 965.2), line('40"', 40, 1000, 1016), line('42"', 42, 1050, 1066.8), line('44"', 44, 1100, 1117.6), line('46"', 46, 1150, 1168.4), line('48"', 48, 1200, 1219.2),
 ];
 /** The record name of a DN size: `DN 50` (with the space, as the client writes it). */
 export const dnName = (dn: number | string) => `DN ${dn}`;

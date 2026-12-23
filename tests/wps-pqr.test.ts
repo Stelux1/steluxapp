@@ -275,3 +275,15 @@ test('hosted: removing a PQR attribute value through the route', async t => {
   assert.equal(f.store.get('qualification_options', pqr.attribute9Id, true)._archived, true);
   assert.equal(f.store.get('pqr', pqr.id).attribute9Id, pqr.attribute9Id);
 });
+
+test('PQR file upload after editing an existing qualification', async t => {
+  const f = await hostedFixture(t);
+  const created = await f.request('/api/records/pqr','POST',{attribute2Id:'Q-UPLOAD'});
+  assert.equal(created.status,201);
+  const {record} = await created.json();
+  const form = new FormData();
+  form.set('file',new Blob(['%PDF-1.7'],{type:'application/pdf'}),'Procedure qualification record 1.pdf');
+  form.set('entityType','pqr'); form.set('entityId',record.id); form.set('documentType','PQR file');
+  const response = await f.request('/api/files','POST',form);
+  assert.equal(response.status,201,await response.text());
+});

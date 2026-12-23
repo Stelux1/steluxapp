@@ -1,3 +1,5 @@
+import { standardDiameters, basicType, typeOptions, nps } from '../shared/weld-standards.ts';
+import { DIAMETER_CHART } from '../shared/diameter-standard.ts';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, RotateCcw, Stamp, Trash2 } from 'lucide-react';
 import { useWorkspace, activeRows } from './context.tsx';
@@ -37,12 +39,30 @@ const sortByName = (rows: Row[], key = 'name') => [...rows].sort((a, b) => str(a
 
 /** Everything the table, the form and the dialogs read for one isometric, derived once from the workspace rows. */
 /** Dia. options: one per distinct Size in inches of the catalog in the hosted profile (see diameterOptions). */
+function useWelderSlots(values: Values, errors: Values) {
+  const [count, setCount] = useState(1);
+  const visible = WELDERS.reduce((n,key,i) => values[key] || errors[key] ? Math.max(n,i+1) : n,count);
+  return (name: string, input: ReactNode) => {
+    const index = WELDERS.findIndex(key => key === name);
+    if (index < 0) return input;
+    if (index >= visible) return null;
+    return <Fragment key={name}>{input}{index === visible - 1 && visible < WELDERS.length &&
+      <button className="text-link" type="button" onClick={() => setCount(visible+1)}>+ Add welder</button>}</Fragment>;
+  };
+}
 function useDiameterOptions(textOrder = false, keep?: unknown) {
   const { rows, user, siteId } = useWorkspace();
   return useMemo(() => {
     const hosted = Boolean(user.availability?.features.includes('pilots')), all = activeRows(rows, 'diameters');
-    // A main project with its own diameter list (a new one: its standard's chart sizes plus what was added there) offers those records, each labelled with its text (`2"`, `DN 50`), in the chart's order; the value a weld already holds stays listed. Older main projects keep the grouped list.
-    if (hosted && siteId && (rows.catalog_sites || []).some(link => link.resourceKey === 'diameters' && link.siteId === siteId)) return diameterOptions(enabledOptions('diameters', all, siteId, rows, keep), false, true);
+    if (hosted) {
+      const choices = standardDiameters(all, enabledOptions('diameters',all,siteId,rows),rows.sites?.find(site => site.id === siteId));
+      const result = choices.map(row => ({
+        value: row.id, label: nps(DIAMETER_CHART.find(size => size.inch === Number(row.sizeinch))!), ids: [row.id], disabled: false,
+      }));
+      const old = all.find(row => row.id === keep);
+      if (old && !result.some(item => item.value === keep)) result.push({value:old.id, label:String(old.diameter), ids:[old.id], disabled:true});
+      return result;
+    }
     const options = diameterOptions(all, hosted);
     return textOrder ? diameterTextOrder(options) : options;
   }, [rows, user, siteId, textOrder, keep]);
@@ -58,10 +78,12 @@ function useWeldData(iso: Row) {
     const certificates = rows.certifications || [];
     const offered = project && projectCertificates(site) ? certificatesForProject(certificates, project.id, { links: rows.certificate_projects || [] }) : activeRows(rows, 'certifications');
     const lookups = { diameters: byId('diameters'), materialTypes: byId('material_types'), materialParts: byId('material_parts'), materials: byId('materials') };
+    const catalog = activeRows(rows,'diameters');
+    for (const row of standardDiameters(catalog,enabledOptions('diameters',catalog,site?.id,rows),site)) lookups.diameters.set(row.id,row);
     return {
       all, welds, deleted: orderedWelds(all.filter(weld => weld._archived), true), project, site, certificates, offered, lookups, requests: rows.inspection_requests || [],
       lock: lockContext(rows.weld_types, rows.releases, rows.isometrics),
-      types: byId('weld_types'), stampers: byId('qa_engineers'), welders: new Map([...(welderStamps || []).map(stamp => [stamp.id, stamp as unknown as Row] as const), ...byId('welders')]), wps: byId('wps'), diameters: byId('diameters'), spools: byId('spools'), certs: byId('certifications'), materials: byId('materials'), materialTypes: byId('material_types'), materialParts: byId('material_parts'),
+      types: byId('weld_types'), stampers: byId('qa_engineers'), welders: new Map([...(welderStamps || []).map(stamp => [stamp.id, stamp as unknown as Row] as const), ...byId('welders')]), wps: byId('wps'), diameters: lookups.diameters, spools: byId('spools'), certs: byId('certifications'), materials: byId('materials'), materialTypes: byId('material_types'), materialParts: byId('material_parts'),
     };
   }, [rows, allRows, iso, welderStamps]);
 }
@@ -358,6 +380,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
       {side === 1 && diameterCheck.needsRadio && <fieldset className="weld-default-diameter"><legend>Default diameter:</legend>{diameterCheck.choices.map(size => <label key={size}><input type="radio" name="defaultDiameter" value={size} checked={defaultDiameter === size} onChange={() => setDefaultDiameter(size)}/>{sizeText(size)}</label>)}{(e.defaultDiameter || !diameterCheck.ok && diameterCheck.reason === 'pick') && <small className="field-error">{e.defaultDiameter || DIAMETER_MESSAGES.pick}</small>}</fieldset>}
     </div>;
   }
+  const slot = useWelderSlots(values,fields);
   const welderField = (name: string, label: string) => {
     if (!shown(name)) return false;
     const options = welderOptionList(welderFor(name), mode);
@@ -367,7 +390,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
   const flagLabel = (name: string) => weldFormLayout(mode).flat().find(item => item.name === name)?.label ?? name;
   const columns: Record<string, ReactNode> = {
     weldNo: <TextField label="Weld no." required value={values.weldNo} error={e.weldNo} onChange={chooseWeldNo}/>,
-    typeId: <SelectField label="Weld type" value={values.typeId} error={e.typeId && !missing.typeId ? e.typeId : undefined} invalid={red('typeId')} placeholder="----------" options={enabled('weld_types', weld?.typeId).map(row => ({ value: row.id, label: str(row.name) }))} onChange={set1('typeId')}/>,
+    typeId: <SelectField label="Weld type" value={values.typeId} error={e.typeId && !missing.typeId ? e.typeId : undefined} invalid={red('typeId')} placeholder="----------" options={typeOptions(enabled('weld_types', weld?.typeId),weld?.typeId)} onChange={set1('typeId')}/>,
     welder1Id: welderField('welder1Id', 'Welder'), welder2Id: welderField('welder2Id', 'Welder 2'), welder3Id: welderField('welder3Id', 'Welder 3'), welder4Id: welderField('welder4Id', 'Welder 4'),
     coating1Id: <SelectField label="Coating 1" value={values.coating1Id} error={e.coating1Id} placeholder="------" options={options('coatings', nameOf, undefined, weld?.coating1Id)} onChange={set1('coating1Id')}/>,
     coatingWeldId: <SelectField label="Coating weld" value={values.coatingWeldId} error={e.coatingWeldId} placeholder="------" options={options('coatings', nameOf, undefined, weld?.coatingWeldId)} onChange={set1('coatingWeldId')}/>,
@@ -382,7 +405,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     wpsId: <SelectField label="WPS number" value={values.wpsId} error={e.wpsId && !missing.wpsId ? e.wpsId : undefined} invalid={red('wpsId')} placeholder="----------" options={wpsOptions} hint="Only procedures available to this project." onChange={chooseWps}/>,
     datefit: <TextField label={mode === 'add' ? 'Fitup date' : 'Fitup Date'} type="date" value={values.datefit} error={e.datefit} onChange={set1('datefit')}/>,
     date: <TextField label="Weld Date" type="date" value={values.date} error={e.date && !missing.date ? e.date : undefined} invalid={red('date')} onChange={set1('date')}/>,
-    diameterId: <SelectField label="Dia." value={explicit ? '__length' : diameterOptionValue(diameters, values.diameterId)} error={diameterError} invalid={red('diameterId')} placeholder="----------" options={[{ value: '__length', label: '-- Length in mm --' }, ...diameters]} onChange={chooseDia}/>,
+    diameterId: <div><SelectField label="Dia." value={explicit ? '' : diameterOptionValue(diameters, values.diameterId)} error={diameterError} invalid={red('diameterId')} placeholder="----------" options={diameters} onChange={chooseDia}/><CheckField label="Length in mm" checked={explicit} onChange={on => chooseDia(on ? '__length' : '')}/></div>,
     dialen: explicit && <TextField label="Length in mm" type="number" min={0} value={values.dialen} error={e.dialen && !missing.dialen ? e.dialen : undefined} invalid={red('dialen')} onChange={value => set({ dialen: value === '' ? '' : Number(value) })}/>,
     spoolId: spoolNames ? <SelectField label="Spool" value={spoolName} error={e.spoolId} placeholder="----------" options={spoolNames.map(name => ({ value: name, label: name }))} onChange={setSpoolName}/> : <SelectField label="Spool" value={values.spoolId} error={e.spoolId} placeholder="----------" options={options('spools', nameOf, row => row.isoId === iso.id).sort((a, b) => compareSpoolNames(a.label, b.label))} onChange={set1('spoolId')}/>,
     ndtpercent: explicit && Boolean(values.ndoReq) && <TextField label="NDT percent" type="number" min={0} max={100} value={values.ndtpercent} error={e.ndtpercent} hint="0 to 100." onChange={value => set({ ndtpercent: value === '' ? '' : Number(value) })}/>,
@@ -405,7 +428,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
         </div>}
         <Failure message={error}/>
         <fieldset className="weld-form-fields" disabled={readOnly}>
-        <div className="weld-form-columns">{layout.map((column, index) => <div key={index} className={`weld-form-column weld-form-column-${index + 1}`}>{column.map(item => <Fragment key={item.name}>{columns[item.name]}</Fragment>)}</div>)}</div>
+        <div className="weld-form-columns">{layout.map((column, index) => <div key={index} className={`weld-form-column weld-form-column-${index + 1}`}>{column.map(item => <Fragment key={item.name}>{slot(item.name,columns[item.name])}</Fragment>)}</div>)}</div>
         </fieldset>
         {blocked && !readOnly && <p className="weld-blocked muted" role="status">{WELD_MANDATORY_MESSAGE}</p>}
         <MaterialWarnings warnings={warnings}/>
@@ -477,6 +500,7 @@ function MassEditDialog({ iso, data, selected, onClose, onDone }: { iso: Row; da
   // A WPS change empties the four welder fields (Mass edit as Add weld; the reference refills their lists).
   const chooseWps = (value: unknown) => setChanges(current => { const next = { ...current }; for (const name of WELDERS) delete next[name]; if (value === '' || value === undefined) delete next.wpsId; else next.wpsId = value; return next; });
   const warnings = groupWarnings(data, data.certs.get(str(changes.certificate1Id)), data.certs.get(str(changes.certificate2Id)), data.wps.get(str(changes.wpsId)));
+  const slot = useWelderSlots(changes,fields);
   const control = (entry: MassEditItem, extra?: string) => {
     if (entry.control === 'text') return <TextField key={entry.name} label={entry.label} value={changes[entry.name]} onChange={set(entry.name)}/>;
     if (entry.control === 'charge') return chargeField(entry);
@@ -485,7 +509,7 @@ function MassEditDialog({ iso, data, selected, onClose, onDone }: { iso: Row; da
       const chosen = data.wps.get(str(changes.wpsId)), list = welderOptionList(chosen ? weldersForWps(data.site, rows.welders || [], rows.welder_certificates as Row[] | undefined, chosen, todayText(), [], diametersOf.map(item => item?.mm ?? null)) : (rows.welders || []).filter(row => row.isFitter !== true && !row._archived && row.status !== 'Inactive'), 'mass');
       return <SelectField key={entry.name} label={entry.label} value={changes[entry.name]} error={fields[entry.name]} placeholder={chosen ? WELDER_PLACEHOLDER.add : WELDER_PLACEHOLDER.mass} placeholderDisabled={Boolean(chosen)} options={list} onChange={set(entry.name)}/>;
     }
-    const list = entry.control === 'wps' ? wpsOptions : options(entry.catalog!);
+    const list = entry.control === 'wps' ? wpsOptions : entry.catalog === 'weld_types' ? typeOptions(enabledOptions('weld_types',activeRows(rows,'weld_types'),data.site?.id,rows)) : options(entry.catalog!);
     return <SelectField key={entry.name} label={entry.label} extra={extra} value={changes[entry.name]} error={fields[entry.name]} placeholder="Keep current" options={list} onChange={entry.control === 'wps' ? chooseWps : set(entry.name)}/>;
   };
   async function submit(event: FormEvent) {
@@ -511,10 +535,10 @@ function MassEditDialog({ iso, data, selected, onClose, onDone }: { iso: Row; da
         <div className="field"><label htmlFor="weld-mass-comment">{NDT_LOCK_COMMENT_LABEL}</label><textarea id="weld-mass-comment" required maxLength={EDIT_REASON_MAX} rows={2} value={comment} placeholder="Why do these welds change?" onChange={event => setComment(event.target.value)}/></div>
       </div>}
       <p className="muted">Only the fields you change are written. Fields left on “Keep current” stay as they are on every checked weld.</p>
-      <div className="form-grid weld-mass-columns">{MASS_EDIT_COLUMNS.map((column, index) => <div key={index}>{column.map(entry => control(entry))}</div>)}</div>
+      <div className="form-grid weld-mass-columns">{MASS_EDIT_COLUMNS.map((column, index) => <div key={index}>{column.map(entry => slot(entry.name,control(entry)))}</div>)}</div>
       <div className="form-grid">
         {MASS_EDIT_DATES.map(date => <div key={date.name} className="weld-clearable"><TextField label={date.label} type="date" hint={MASS_EDIT_DATE_HINT} value={clear[date.name] ? '' : changes[date.name]} error={e[date.name]} onChange={value => { setClear(current => ({ ...current, [date.name]: false })); set(date.name)(value); }}/><CheckField label={MASS_EDIT_CLEAR_LABEL} checked={clear[date.name]} onChange={checked => { setClear(current => ({ ...current, [date.name]: checked })); if (checked) set(date.name)(''); }}/></div>)}
-        <SelectField label={MASS_EDIT_DIAMETER.label} value={lengthMode ? '__length' : changes.diameterId} error={e.diameterId} placeholder="Keep current" options={[{ value: '__length', label: MASS_EDIT_DIAMETER.lengthOption }, ...diameters]} onChange={value => { setLengthMode(value === '__length'); if (value === '__length') set('diameterId')(''); else { set('dialen')(''); set('diameterId')(value); } }}/>
+        <div><SelectField label={MASS_EDIT_DIAMETER.label} value={lengthMode ? '' : changes.diameterId} error={e.diameterId} placeholder="Keep current" options={diameters} onChange={value => { setLengthMode(false); set('dialen')(''); set('diameterId')(value); }}/><CheckField label="Length in mm" checked={lengthMode} onChange={on => { setLengthMode(on); set(on ? 'diameterId' : 'dialen')(''); }}/></div>
         {lengthMode && <TextField label={MASS_EDIT_DIAMETER.lengthLabel} type="number" min={0} value={changes.dialen} error={e.dialen} onChange={value => set('dialen')(value === '' ? '' : Number(value))}/>}
       </div>
       <div className="form-grid">{MASS_EDIT_FLAGS_LABELS.map(([name, label]) => flag(name, label))}</div>
@@ -715,7 +739,7 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
       <thead><tr>{LISL_COLUMNS.map(column => <th key={column.key} scope="col" title={column.title}>{column.label}</th>)}<th scope="col" className="select-cell"><input type="checkbox" aria-label="Check all unlocked welds" disabled={showDeleted} checked={unlocked.length > 0 && unlocked.every(weld => selected.includes(weld.id))} ref={input => { if (input) input.indeterminate = unlocked.some(weld => selected.includes(weld.id)) && !unlocked.every(weld => selected.includes(weld.id)); }} onChange={event => setSelected(current => event.target.checked ? [...new Set([...current, ...unlocked.map(weld => weld.id)])] : current.filter(id => !unlocked.some(weld => weld.id === id)))}/></th></tr></thead>
       <tbody>{listed.map(weld => {
         const lock = locks.get(weld.id)!, ndt = ndtLocks.get(weld.id)!, type = data.types.get(str(weld.typeId)), stamps = welderStamps(weldersOf(weld)), stamper = data.stampers.get(str(weld.stampedBy));
-        const abbreviation = typeAbbreviation(type), tooltip = locationTooltip(type), wps = str(data.wps.get(str(weld.wpsId))?.name);
+        const basic = basicType(type), abbreviation = basic?.code ?? typeAbbreviation(type), tooltip = basic?.name ?? locationTooltip(type), wps = str(data.wps.get(str(weld.wpsId))?.name);
         // A locked weld (completed phase, or an NDT request for a non-administrator) opens read-only with the reason banner; the row looks like any other.
         const readOnly = lock.locked || !(ndt.editable && canEdit);
         const editLabel = readOnly ? `Open weld ${str(weld.weldNo)} (read-only${lock.locked ? `: ${lock.reason}` : ndt.locked ? '; NDT results can be attached' : ''})` : `Edit weld ${str(weld.weldNo)}`;

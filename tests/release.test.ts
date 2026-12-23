@@ -70,7 +70,7 @@ test('hosted Add / Edit isometric: reference labels and order, Test system and X
   assert.equal(iso.fields.find(field => field.name === 'testSystemId')!.label, 'Test system');
   // Add and Edit both link the central register from Identification.
   const add = shownFields('isometrics');
-  const reference = ['Iso number', 'IRN', 'Revision number', 'ITP Shop', 'ITP Field', 'Asset tag', 'Drawing no. 1', 'Date', 'NoBo Reg. no.', 'NoBo serial', 'Piping class', 'Test pressure', 'Test system', 'Test medium', 'X Ray %', 'NDT norm', 'PED Cat.-Mod', 'Nom. diameter', 'Material', 'Paint spec.', 'RAL', 'Insulation', 'Elevation', 'X axis', 'Y axis', 'Zone / Area', 'Priority', 'Chemical clean', 'Tracing Spec', 'Norm No.', 'Norm', 'NoBo', 'PWHT', 'Memo'];
+  const reference = ['Iso number', 'IRN', 'Revision number', 'ITP Shop', 'ITP Field', 'Asset tag', 'P & ID no.', 'Date', 'NoBo Reg. no.', 'NoBo serial', 'Piping class', 'Test pressure', 'Test system', 'Test medium', 'X Ray %', 'NDT norm', 'PED Cat.-Mod', 'Nom. diameter', 'Material', 'Paint spec.', 'RAL', 'Insulation', 'Elevation', 'X axis', 'Y axis', 'Zone / Area', 'Priority', 'Chemical clean', 'Tracing Spec', 'Norm No.', 'Norm', 'NoBo', 'PWHT', 'Memo'];
   assert.deepEqual(add.map(field => field.label).filter(label => reference.includes(label)), reference);
   assert.deepEqual(add.filter(field => field.section === 'Identification').map(field => field.label), ['ITP Shop', 'ITP Field']);
   assert.deepEqual(add.slice(0, 2).map(field => field.label), ['Iso number', hostedResource('isometrics').fields.find(field => field.name === 'projectId')!.label]);

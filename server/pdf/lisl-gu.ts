@@ -1,3 +1,4 @@
+import { basicType } from '../../shared/weld-standards.ts';
 import { lislReportHeader, signatureLine } from './lisl.ts';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { columns as pdfColumns, GREY_LINE, PdfBuilder, WHITE, lineHeight, spacer, stack, textBlock, type Block, type Canvas, type EmbeddedImage, type FontName, type Layout, type PageSetup, type TableSpec } from './engine.ts';
@@ -90,7 +91,7 @@ export function ownerModel(rows: Record<string, Row[]>, isoId: string, type: Lis
     const wire = (i: 1 | 2): OwnerWire => ({ name: values[`Wire ${i}`] ?? '', mm: text(find('welding_wires', weld[`wire${i}Id`])?.diameter) });
     const code = (value: string | undefined) => (value ?? '').split(' | ')[0].trim();
     return {
-      weldNo: text(weld.weldNo), typeName: text(entry.weldType?.abbreviation || entry.weldType?.name), location: text(entry.weldType?.location), joint: values['Joint type'] ?? '',
+      weldNo: text(weld.weldNo), typeName: basicType(entry.weldType)?.code ?? text(entry.weldType?.abbreviation || entry.weldType?.name), location: text(entry.weldType?.location), joint: basicType(entry.weldType) ? '' : values['Joint type'] ?? '',
       welders: [values.Welder, values['Welder 2'], values['Welder 3'], values['Welder 4']].map(code), date: printDate(values['Weld date']), fitup: printDate(values['Fitup date']),
       wps: values['WPS No'] ?? '', km: text(weld.kr) || text(weld.fp), weldCoating: text(find('coatings', weld.coatingWeldId)?.name), sides: [side(1), side(2)], wires: [wire(1), wire(2)],
       ndt: ndtFormCells(GU_FAMILY_COLUMNS, weld, lookups),

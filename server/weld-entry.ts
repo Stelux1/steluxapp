@@ -1,3 +1,4 @@
+import { resolveNps } from './diameter-standard.ts';
 import { Store, AppError, today, SYSTEM, type Actor } from './store.ts';
 import { availableWps } from '../shared/welding.ts';
 import type { Row } from '../shared/types.ts';
@@ -196,6 +197,7 @@ export function runWeldEntryAction(store: Store, key: string, data: Values, acto
       // A GAP / SP / E / B number is no weld: the weld fields the form hides for it are ignored (stored empty).
       const code = nonWeldCode(input.weldNo ?? existing?.weldNo);
       if (code) for (const name of specialWeldCleared(code)) { if (Object.hasOwn(input, name) || (existing && input.weldNo !== undefined && present(existing[name]))) input[name] = ''; }
+      if (input.diameterId) resolveNps(store, input, siteOfIso(store, isoId));
       // Spool select of the hosted form: a catalog name (shared/spool-catalog.ts), checked now; the isometric's spool is created on first use below.
       let spoolChoice: WeldSpoolChoice | undefined;
       if (data.spoolName !== undefined && !(code && specialWeldCleared(code).includes('spoolId'))) { spoolChoice = weldSpoolChoice(store, String(isoId), data.spoolName); delete input.spoolId; }
@@ -229,6 +231,7 @@ export function runWeldEntryAction(store: Store, key: string, data: Values, acto
     }
     if (key === 'add-welds') {
       const iso = store.get('isometrics', data.isoId);
+      if (data.diameterId) resolveNps(store,data,siteOfIso(store,iso.id));
       if (data.diameterId) store.get('diameters', data.diameterId);
       let plan; try { plan = planWeldRange(data.start, data.end, store.list('welds').filter(weld => weld.isoId === iso.id).map(weld => String(weld.weldNo))); } catch (error) { throw new AppError(422, (error as Error).message); }
       if (!plan.numbers.length) throw new AppError(422, 'Every weld number in this range already exists.');
@@ -251,6 +254,7 @@ export function runWeldEntryAction(store: Store, key: string, data: Values, acto
       const versions = (data.versions && typeof data.versions === 'object' ? data.versions : {}) as Record<string, unknown>;
       // Every weld is read first, so a weld the account may not reach is refused before any rule names another one.
       const welds = (ids as string[]).map(id => store.get('welds', id));
+      if (changes.diameterId) resolveNps(store,changes,siteOfIso(store,welds[0].isoId));
       const records = welds.map(weld => { const id = weld.id;
         if (versions[id] !== undefined && versions[id] !== weld._version) throw new AppError(409, `Weld ${weld.weldNo} changed since you opened it. Refresh and try again.`);
         let locked = false; try { assertWeldUnlocked(store, weld); locked = assertNdtUnlocked(store, weld, actor, comment); } catch (error) { if (error instanceof AppError && error.status === 422) throw new AppError(422, `Weld ${weld.weldNo}: ${error.message}`); throw error; }

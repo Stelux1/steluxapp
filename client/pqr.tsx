@@ -82,17 +82,37 @@ export function PqrEditor({ record, onClose }: { record?: Row; onClose: () => vo
   const [values, setValues] = useState(initial); const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [fields, setFields] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState<{ attribute: typeof PQR_ATTRIBUTES[number]; option: Row } | null>(null);
+  const [checkpoint, setCheckpoint] = useState({record, values:initial});
+  const [uploading, setUploading] = useState(false);
   async function submit(event: FormEvent) {
-    event.preventDefault(); setError(''); setFields({}); setBusy(true);
-    // The form shows values by name; a value is sent when it changed (the server finds or adds the value of its attribute).
-    const payload = Object.fromEntries(Object.entries(values).filter(([name, value]) => !record || value !== initial[name]).map(([name, value]) => [name, value.trim()]));
+    event.preventDefault();
+    if (busy) return;
+    setError(''); setFields({});
+    if (file && (!file.size || file.size >= 20 * 1024 * 1024)) {
+      setError('Choose a non-empty file smaller than 20 MB.'); return;
+    }
+    setBusy(true);
+    let current = checkpoint.record;
+    const payload = Object.fromEntries(Object.entries(values).filter(([name, value]) => !current || value !== checkpoint.values[name]).map(([name, value]) => [name, value.trim()]));
     try {
-      let id = record?.id;
-      if (!record || Object.keys(payload).length) { const saved = await api<{ record: Row }>(`/records/pqr${record ? `/${record.id}` : ''}`, { method: record ? 'PUT' : 'POST', body: JSON.stringify({ ...payload, ...(record ? { _version: record._version } : {}) }) }); id = saved.record.id; }
-      if (file && id) {
-        const body = new FormData(); body.set('file', file); body.set('entityType', 'pqr'); body.set('entityId', id); body.set('documentType', PQR_DOCUMENT_TYPE);
-        try { await api('/files', { method: 'POST', body }); }
-        catch (failure) { await refresh(); setError(`The PQR was saved, but the file was not uploaded: ${(failure as Error).message}`); setBusy(false); return; }
+      if (!current || Object.keys(payload).length) {
+        const saved = await api<{ record: Row }>(current ? '/records/pqr/' + current.id : '/records/pqr', {
+          method: current ? 'PUT' : 'POST', body: JSON.stringify({ ...payload, ...(current ? { _version: current._version } : {}) }),
+        });
+        current = saved.record;
+        setCheckpoint({record:current,values});
+      }
+      if (file) {
+        setUploading(true);
+        const body = new FormData();
+        body.set('entityType','pqr'); body.set('entityId',current.id); body.set('documentType',PQR_DOCUMENT_TYPE); body.set('file',file);
+        try { await api('/files', { method:'POST', body }); }
+        catch (failure) {
+          const message = (failure as ApiError).status === 413 ? 'Upload too large for the server. Choose a smaller PDF.' : (failure as Error).message;
+          setError('PQR saved. File upload failed. ' + message + ' You can retry here.');
+          await refresh(); return;
+        } finally { setUploading(false); }
+        setFile(null);
       }
       await refresh(); notify(`PQR ${record ? 'updated' : 'created'}.`); onClose();
     } catch (failure) { setError((failure as Error).message); setFields((failure as ApiError).fields || {}); } finally { setBusy(false); }
@@ -100,7 +120,7 @@ export function PqrEditor({ record, onClose }: { record?: Row; onClose: () => vo
   const files = record ? activeRows(rows, 'attachments').filter(item => item.entityType === 'pqr' && item.entityId === record.id) : [];
   if (removing) return <RemoveValueDialog attribute={removing.attribute.label} option={removing.option} onClose={() => setRemoving(null)} onRemoved={() => { if (values[removing.attribute.name] === str(removing.option.name) && initial[removing.attribute.name] !== values[removing.attribute.name]) setValues(old => ({ ...old, [removing.attribute.name]: '' })); setRemoving(null); }}/>;
   return <Modal title={record ? 'Edit PQR' : 'Add PQR'} subtitle={record ? label('pqr', record.id) : 'Choose an existing value or type a new one for reuse.'} onClose={onClose} wide><form onInvalidCapture={revealInvalidField} onSubmit={event => void submit(event)}><div className="modal-body">
-    {error && <div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span></div>}
+
     <div className="form-grid">{PQR_ATTRIBUTES.map(attribute => {
       const id = `pqr-${attribute.name}`; const choices = options.filter(option => !option._archived && option.category === attribute.category);
       const current = choices.find(option => str(option.name) === values[attribute.name].trim());
@@ -112,9 +132,9 @@ export function PqrEditor({ record, onClose }: { record?: Row; onClose: () => vo
         {fields[attribute.name] && <small id={`${id}-error`} className="field-error">{fields[attribute.name]}</small>}</div>;
     })}
       <div className="field"><label htmlFor="pqr-validUntil">Valid until</label><input id="pqr-validUntil" type="date" value={values.validUntil} aria-invalid={Boolean(fields.validUntil)} onChange={event => { const text = event.target.value; setValues(old => ({ ...old, validUntil: text })); }}/>{fields.validUntil && <small className="field-error">{fields.validUntil}</small>}</div>
-      {canRecord('pqr', 'import', record) && <div className="field"><label htmlFor="pqr-file">File</label><input id="pqr-file" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.txt" onChange={event => setFile(event.target.files?.[0] || null)}/><small className="field-hint">{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} attached. A new file is added.` : 'PDF, image or document.'}</small>{files.length > 0 && <ul className="pqr-file-list">{files.map(item => <li key={item.id}><a className="text-link" href={apiUrl(`/files/${item.id}`)} target="_blank" rel="noopener noreferrer">{str(item.name)}</a></li>)}</ul>}</div>}
+      {canRecord('pqr', 'import', record) && <div className="field"><label htmlFor="pqr-file">File</label><input id="pqr-file" disabled={busy} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.txt" onChange={event => setFile(event.target.files?.[0] || null)}/><small className="field-hint">{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} attached. A new file is added.` : 'PDF, image or document under 20 MB.'}</small>{files.length > 0 && <ul className="pqr-file-list">{files.map(item => <li key={item.id}><a className="text-link" href={apiUrl(`/files/${item.id}`)} target="_blank" rel="noopener noreferrer">{str(item.name)}</a></li>)}</ul>}</div>}
     </div>
-  </div><div className="modal-footer"><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy && <Loader2 size={15} className="spin"/>}{record ? 'Save changes' : 'Add'}</button></div></form></Modal>;
+  </div><div className="modal-footer">{error && <div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span></div>}<button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="btn primary" disabled={busy}>{busy && <Loader2 size={15} className="spin"/>}{uploading ? "Uploading…" : busy ? "Saving…" : checkpoint.record ? 'Save changes' : 'Add'}</button></div></form></Modal>;
 }
 
 function RemoveValueDialog({ attribute, option, onClose, onRemoved }: { attribute: string; option: Row; onClose: () => void; onRemoved: () => void }) {

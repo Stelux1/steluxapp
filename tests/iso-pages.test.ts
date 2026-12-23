@@ -283,3 +283,24 @@ test('removing an older drawing leaves the current one intact, and ITP 2 rolls b
   await remove(newer);
   assert.equal(iso().revNo, '2');
 });
+
+test('Remove only a direct ISO drawing and reject other attachments and stale versions', async t => {
+  const f = await hostedFixture(t);
+  const iso = f.store.get('isometrics','iso-2');
+  const attach = async (documentType:string) => {
+    const form = new FormData();
+    form.set('entityType','isometrics'); form.set('entityId',iso.id); form.set('documentType',documentType);
+    form.set('file',new Blob(['%PDF-1.4'],{type:'application/pdf'}),'initial.pdf');
+    const response = await f.request('/api/files','POST',form);
+    assert.equal(response.status,201);
+    return (await response.json()).record;
+  };
+  const initial = await attach('ISO revision 0'), other = await attach('Attachment');
+  const remove = (file:Row,version=file._version) => f.request('/api/drawings/'+file.id+'/delete','POST',{isoId:iso.id,_version:version});
+  assert.equal((await remove(other)).status,404);
+  assert.equal((await remove(initial,initial._version+1)).status,409);
+  assert.equal((await remove(initial)).status,200);
+  assert.ok(f.store.get('attachments',initial.id,true)._archived);
+  assert.equal(f.store.get('isometrics',iso.id)._version,iso._version);
+  assert.equal(f.store.get('attachments',other.id)._archived,false);
+});

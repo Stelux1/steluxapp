@@ -100,7 +100,7 @@ function ReleaseList({ type }: { type: ReleasePhase }) {
   const title = `${type} release`, noun = type === 'Prefab' ? 'shop' : 'field';
   useEffect(() => { setSelected(old => old.filter(id => base.some(entry => entry.iso.id === id && selectable(entry)))); }, [base]); // eslint-disable-line react-hooks/exhaustive-deps
   const reset = () => { setPage(0); setSelected([]); };
-  const columns = ['Project', 'ISO', 'IRN', 'Rev. no.', 'ITP No', 'ITP No 2', 'Spools', 'Piping class', 'Drawing no. 1', 'NoBo', 'X Ray %', 'PWHT', 'Priority'];
+  const columns = ['Project', 'ISO', 'IRN', 'Rev. no.', 'ITP No', 'ITP No 2', 'Spools', 'Piping class', 'P & ID no.', 'NoBo', 'X Ray %', 'PWHT', 'Priority'];
   const released = useMemo(() => (rows.releases || []).filter(row => !row._archived && row.type === type), [rows.releases, type]);
   const archiveCount = useMemo(() => releaseArchiveRows(released, type, { isometrics: rows.isometrics || [], projects: rows.projects || [], sites: rows.sites || [], itps: rows.itps, attachments: rows.attachments }).length, [released, type, rows]);
   async function reload() { setBusy(true); setError(''); try { await refresh(); notify('The list is up to date.'); } catch (failure) { setError((failure as Error).message || 'The list could not be refreshed.'); } finally { setBusy(false); } }

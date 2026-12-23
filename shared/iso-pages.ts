@@ -164,3 +164,7 @@ export const ISO_SERVER_OWNED = ['prefabCompletedAt', 'prefabCompletedBy', 'fiel
 export const headerFields = (fields: Field[]) => fields.filter(field => !HEADER_LEFT_OUT.includes(field.name) && !ISO_SERVER_OWNED.includes(field.name) && field.section !== 'Phases' && field.section !== 'Progress').map(field => field.name);
 /** The three boxes next to Add new, as the reference names them. */
 export const ADD_NEW_COPY_OPTIONS = [['copyWelds', 'Copy Welds'], ['copyMaterials', 'Copy Materials'], ['copyCalculations', 'Copy Calculations']] as const;
+
+export function directDrawing(file: Record<string, unknown>, isoId: string) {
+  return file.entityType === 'isometrics' && file.entityId === isoId && /^(ISO|ITP 2|ITP)( revision .+)?$/.test(String(file.documentType));
+}

@@ -318,7 +318,7 @@ export function executionBoard(rows: Record<string, Row[]>, filters: BoardFilter
   }).sort((a, b) => b.percent - a.percent || String(a.iso.isoNo).localeCompare(String(b.iso.isoNo), 'en', { numeric: true }));
 }
 /** The columns the board exports (CSV, Excel, Print): the first seven, as the reference. */
-export const EXECUTION_EXPORT_COLUMNS = ['Project', 'ISO', 'Piping class', 'Priority', 'Drawing no. 1', 'Chemical clean', 'Mat.status'] as const;
+export const EXECUTION_EXPORT_COLUMNS = ['Project', 'ISO', 'Piping class', 'Priority', 'P & ID no.', 'Chemical clean', 'Mat.status'] as const;
 
 // ---- Reserved materials (print) ----------------------------------------------------------------------------------
 

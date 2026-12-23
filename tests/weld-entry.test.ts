@@ -1242,3 +1242,29 @@ test('D9–D11: one placeholder in the LISL, confirmations name the welds, the i
   assert.match(css, /\.iso-crumbs li \{[^}]*white-space: nowrap; \}/); assert.match(css, /\.iso-crumbs li:not\(:last-child\)::after \{ content: "›";/);
   assert.doesNotMatch(css, /\.iso-crumbs li \+ li::before/, 'no separator at the start of a crumb (it would open a wrapped line alone)');
 });
+
+test('Weld range creates missing NPS once and reuses it without changing historical OD', async t => {
+  const f = await fixture(t);
+  for (const [dn,od] of [[6,10.3],[250,273.1]]) {
+    for (const start of [100+dn,102+dn]) {
+      const result = await f.act('add-welds',{isoId:'iso-1',start,end:start+1,diameterId:'nps-dn-'+dn});
+      assert.equal(result.status,201,JSON.stringify(result.body));
+    }
+    assert.equal(f.store.list('diameters').filter(row => row.size === od).length,1);
+  }
+});
+
+test('Basics show six codes, distinguish fillet from socket, and display only NPS labels', async t => {
+  const {typeOptions, basicType, standardDiameters, nps} = await import('../shared/weld-standards.ts');
+  const {DIAMETER_CHART} = await import('../shared/diameter-standard.ts');
+  const f = await fixture(t);
+  const types = f.store.list('weld_types');
+  const options = typeOptions(types);
+  assert.deepEqual(options.map(option => option.label), ['FW','FW/SW','FW/BR','S','S/SW','S/BR']);
+  assert.deepEqual(options.map(option => basicType(types.find(row => row.id === option.value))?.name),
+    ['Field weld BW','Field weld Filet Weld','Field weld Olet','Shop weld BW','Shop weld Filet Weld','Shop weld Olet']);
+  assert.equal(basicType(types.find(row => row.name === 'Socket welds - Shop')),undefined);
+  const all = f.store.list('diameters');
+  assert.deepEqual(standardDiameters(all,all).map(row => row.size),DIAMETER_CHART.map(size => size.od));
+  assert.equal(nps(DIAMETER_CHART[6]),'1 1/4"');
+});

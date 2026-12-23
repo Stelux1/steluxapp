@@ -1,3 +1,5 @@
+import { BASIC_TYPES, nps } from '../shared/weld-standards.ts';
+import { DIAMETER_CHART } from '../shared/diameter-standard.ts';
 import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CertificationIndexButton } from './pdf-certification-button.tsx';
@@ -66,6 +68,7 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
   const [q, setQ] = useState(''); const [tab, setTab] = useState('active'); const [inactive, setInactive] = useState(false); const [page, setPage] = useState(0); const listSizes = pageSizes(resourceKey, Boolean(user.availability?.features.includes('pilots'))); const [size, setSize] = useState(() => listSizes.initial);
   const [filtersOpen, setFiltersOpen] = useState(false); const [filters, setFilters] = useState<Record<string, unknown>>({ ...(params.get('status') ? { status: params.get('status')! } : {}), ...(params.get('result') ? { result: params.get('result')! } : {}), ...(scopeProjectId || params.get('projectId') ? { _projectId: scopeProjectId || params.get('projectId')! } : {}) });
   const [sort, setSort] = useState({ field: listDefaultSort(resourceKey, Boolean(user.availability?.features.includes('pilots')), def.display), direction: 1 }); const [selected, setSelected] = useState<string[]>([]);
+  const [manageCatalog,setManageCatalog] = useState(false);
   const hosted = Boolean(user.availability?.features.includes('pilots')); const enablement = useSiteEnablement(resourceKey);
   // Projects page of the hosted profile: the reference row buttons; Weld Pilot also has the Options menu.
   const pilotKey = usePilotKey();
@@ -121,7 +124,17 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
   const toggleSort = (field: string) => setSort(s => ({ field, direction: s.field === field ? -s.direction : 1 }));
   const updateFilter = (key: string, value: unknown) => { if (scopeProjectId && key === '_projectId') return; setFilters(f => ({ ...f, [key]: value })); setPage(0); setSelected([]); };
   if(!canRecord(resourceKey))return <EmptyState title={hosted ? NO_RIGHTS_TEXT : 'This area is restricted'} description="Your profile does not include these records."/>;
-  return <div className="page records-page"><div className="page-heading"><div><div className="eyebrow">{def.module === 'general' ? 'PROJECT WORKSPACE' : def.module.toUpperCase()}</div><h1>{def.title}<span className="heading-count">{activeRows(rows, resourceKey).filter(row => !scopeProjectId || row.projectId === scopeProjectId).length}</span></h1><p>{def.description}</p></div><div className="heading-actions">
+  const standard = hosted && ['diameters','weld_types'].includes(resourceKey);
+  if (standard && !manageCatalog) {
+    const diameter = resourceKey === 'diameters';
+    const headers = diameter ? ['NPS (inch)','DN','OD (mm)'] : ['Weld Type','Description','Shop/Field'];
+    const lines = diameter ? DIAMETER_CHART.map(size => [nps(size),size.dn,size.od]) : BASIC_TYPES.map(type => [type.code,type.name,type.location]);
+    return <div className="page records-page"><div className="page-heading"><h1>{def.title}</h1>
+      <button className="btn" onClick={() => setManageCatalog(true)}>All catalog records</button></div>
+      <div className="panel"><TableScroll><table className="data-table"><thead><tr>{headers.map(title => <th key={title}>{title}</th>)}</tr></thead>
+        <tbody>{lines.map(line => <tr key={line[0]}>{line.map((cell,i) => <td key={i}>{cell}</td>)}</tr>)}</tbody></table></TableScroll></div></div>;
+  }
+  return <div className="page records-page">{standard && <button className="text-link" onClick={() => setManageCatalog(false)}>Back to standards</button>}<div className="page-heading"><div><div className="eyebrow">{def.module === 'general' ? 'PROJECT WORKSPACE' : def.module.toUpperCase()}</div><h1>{def.title}<span className="heading-count">{activeRows(rows, resourceKey).filter(row => !scopeProjectId || row.projectId === scopeProjectId).length}</span></h1><p>{def.description}</p></div><div className="heading-actions">
     {resourceKey === 'certifications' && <CertificationIndexButton projectId={String(filters._projectId || scopeProjectId || '')}/>}
     {certificates.active && <CertificationActions projectId={String(filters._projectId || scopeProjectId || '')}/>}
     {visibleActions.length > 0 && <Dropdown trigger={<span className="btn">Actions<ChevronDown size={15}/></span>}>{visibleActions.map(key => <button key={key} onClick={e => { closeMenu(e); setAction(key); }}>{ACTIONS[key].title}<ArrowRight size={14}/></button>)}</Dropdown>}

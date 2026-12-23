@@ -1,3 +1,4 @@
+import { directDrawing } from '../shared/iso-pages.ts';
 import { revisionRemoval } from '../shared/revisions.ts';
 import { checkItpLinkAccess } from './itp-dashboard.ts';
 import { assertItpDeletable, checkIsoWrite, registerItpRoutes, syncItpXRay } from './itps.ts';
@@ -499,6 +500,23 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
   app.post('/api/spool-names/import/preview', spoolFile.single('file'), spoolImport(false));
   app.post('/api/spool-names/import', spoolFile.single('file'), spoolImport(true));
   const disk = keepSiteScope(documents.upload);
+  if (!availability || pilots) app.post('/api/drawings/:id/delete', (req, res) => {
+    const actor = actorOf(req);
+    store.transaction(() => {
+      const file = store.get('attachments', req.params.id);
+      const iso = access.record('isometrics', req.body.isoId);
+      if (file.entityType === 'revisions') {
+        const revision = access.record('revisions', file.entityId);
+        if (revision.isoId !== iso.id) throw new AppError(404, 'Drawing not found.');
+        checkResourcePermission(req, 'revisions', 'delete', revision);
+      } else {
+        if (!directDrawing(file, iso.id)) throw new AppError(404, 'Drawing not found.');
+        checkResourcePermission(req, 'isometrics', 'delete', iso);
+      }
+      store.archive('attachments', file.id, req.body._version, actor);
+    });
+    res.json({ ok: true });
+  });
   if (!availability || pilots) app.post('/api/revisions/:id/delete', (req, res) => {
     const actor = actorOf(req);
     store.transaction(() => {
