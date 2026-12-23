@@ -1,3 +1,4 @@
+import { isAdministrator } from '../shared/permissions.ts';
 import { useState } from 'react';
 import { Check, ChevronDown, Loader2, ToggleLeft, ToggleRight, Upload } from 'lucide-react';
 import type { Field, Row } from '../shared/types.ts';
@@ -87,7 +88,17 @@ export function DefectNormBar({ norm, onNorm }: { norm: string; onNorm: (value: 
 interface SpoolImportCounts { total: number; created: number; enabled: number; alreadyEnabled: number; switchedOff: number; duplicates: number; names: string[] }
 export function SpoolImportButton() {
   const { siteId, siteName } = useSiteEnablement('spool_names');
-  const { refresh, notify } = useWorkspace();
+  const { refresh, notify, user, canRecord } = useWorkspace();
+  const [alphabet,setAlphabet] = useState('');
+  async function applyAlphabet() {
+    if (!window.confirm('Enable A–Z and disable other spool names on all active main projects? Existing spools and welds will keep their names and links.')) return;
+    setBusy(true); setAlphabet('');
+    try {
+      const result = await post<{projects:string[]}>('/spool-names/alphabet',{confirm:'A-Z'});
+      setAlphabet('Verified A–Z on ' + result.projects.length + ' projects: ' + result.projects.join(', '));
+      await refresh();
+    } catch (e) { setAlphabet((e as Error).message); } finally { setBusy(false); }
+  }
   const [open, setOpen] = useState(false); const [file, setFile] = useState<File | null>(null); const [replace, setReplace] = useState(false);
   const [preview, setPreview] = useState<SpoolImportCounts | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const close = () => { if (busy) return; setOpen(false); setFile(null); setReplace(false); setPreview(null); setError(''); };
@@ -103,6 +114,8 @@ export function SpoolImportButton() {
     catch (failure) { setError((failure as Error).message); setBusy(false); }
   }
   return <>
+    {isAdministrator(user) && canRecord('spool_names','edit') && <button className="btn subtle small" disabled={busy} onClick={() => void applyAlphabet()}>Apply A–Z to all projects</button>}
+    {alphabet && <small role="status">{alphabet}</small>}
     <button type="button" className="btn subtle small" onClick={() => setOpen(true)}><Upload size={15}/>Import CSV</button>
     {open && <Modal title="Import spool names" subtitle={`CSV with a "Spool name" column and an optional "Abbreviation" column · up to ${SPOOL_IMPORT_MAX_ROWS} rows. The names are enabled on ${siteName}.`} onClose={close}>
       <div className="modal-body">

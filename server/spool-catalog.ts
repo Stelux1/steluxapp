@@ -99,3 +99,29 @@ export function importSpoolNames(store: Store, siteId: string, entries: readonly
   if (dryRun) { run(); return result; }
   return store.transaction(() => { run(); return result; });
 }
+
+/** Explicit administrator action. No existing spool, weld, or archived project is renamed. */
+export function standardizeSpools(store: Store, actor: Actor) {
+  return store.transaction(() => {
+    const sites = store.list('sites');
+    if (!sites.length) throw new AppError(422,'No active projects.');
+    const catalog = store.list(SPOOL_NAMES);
+    const names = new Set(catalog.map(row => String(row.name)));
+    const added = SPOOL_LETTERS.filter(letter => !names.has(letter));
+    for (const name of added) catalog.push(store.create(SPOOL_NAMES,{ name, abbreviation:name },actor));
+    const links = availabilityLinks(store,SPOOL_NAMES);
+    for (const site of store.list('sites',true)) {
+      for (const row of catalog) {
+        const name = String(row.name);
+        if (site._archived && !added.includes(name)) continue;
+        setAvailability(store,SPOOL_NAMES,row.id,site.id,!site._archived && SPOOL_LETTERS.includes(name),actor,links);
+      }
+    }
+    const checked = { [CATALOG_SITES]:store.list(CATALOG_SITES) };
+    for (const site of sites) {
+      const enabled = new Set(catalog.filter(row => enabledOnSite(SPOOL_NAMES,row,site.id,checked)).map(row => String(row.name)));
+      if (enabled.size !== 26 || SPOOL_LETTERS.some(name => !enabled.has(name))) throw new AppError(409,'Could not verify the spool alphabet.');
+    }
+    return { projects:sites.map(site => site.name), letters:SPOOL_LETTERS.length };
+  });
+}

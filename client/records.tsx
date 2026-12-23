@@ -29,7 +29,7 @@ import { EMPTY_TABLE_TEXT, NO_MATCH_TEXT, entriesText } from '../shared/ui-texts
 import { NO_RIGHTS_TEXT } from '../shared/pilots.ts';
 import { accountListed } from '../shared/access-ui.ts';
 import { CatalogOptions, DefectNormBar, SpoolImportButton, EnabledOnSiteCell, EnabledOnSiteHead, useSiteEnablement } from './weld-catalogs.tsx';
-import { LOCKED_TIP, isLockedRecord, pageSizes, pilotResource, rowDeleteLabel } from '../shared/weld-catalogs.ts';
+import { enabledOnSite, LOCKED_TIP, isLockedRecord, pageSizes, pilotResource, rowDeleteLabel } from '../shared/weld-catalogs.ts';
 import { usePilot } from './pilot.tsx';
 const usePilotKey = () => usePilot()?.pilot.key;
 /** Lists without the From / To date filter: catalogs whose date has no use (Weld diameters; MTO catalogs, client 20.11.2026). */
@@ -100,7 +100,7 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
   const renderCell = (row: Row, field: Field) => certificates.active && field.name === 'basicMaterial' ? <Cell field={field} value={certificateBasicMaterial(row, rows.material_types)}/> : field.name === '_projectStatus' ? <span className="tabular">{formatNumber(getValue(row, field.name))}{hosted ? '%' : ' %'}</span> : field.name.startsWith('_wdi') ? <span className="tabular">{formatNumber(getValue(row, field.name))}</span> : ['iso_materials','order_lines','stock','movements','picklists'].includes(resourceKey) && field.name === 'materialId' && !row.materialId ? <Cell field={{...field,ref:undefined,type:'text'}} value={materialName(rows,row)}/> : <Cell field={field} value={row[field.name]}/>;
   const filtered = useMemo(() => {
     const query = q.toLowerCase().trim();
-    return (rows[resourceKey] || []).filter(row => (tab === 'all' || (tab === 'archived' ? row._archived : !row._archived)) && (!(hosted && resourceKey === 'users' && tab === 'active') || accountListed(row, inactive)) && (!query || def.fields.filter(f => f.type !== 'password').some(f => String(getValue(row, f.name) ?? '').toLowerCase().includes(query))) && Object.entries(filters).every(([key, value]) => !value || (key === '_projectId' ? (resourceKey==='orders'?orderProjectIds(rows,row.id).includes(String(value)):resourceKey==='wps'?availableWps(rows,row,String(value)):resourceKey==='certifications'||resourceKey==='welding_wires'?linkedToProject(row,rows[resourceKey==='certifications'?'certificate_projects':'wire_projects']||[],resourceKey==='certifications'?'certificateId':'wireId',String(value)):rowProject(resourceKey, row, rows) === value) : key === '_from' ? String(row.date || row._createdAt) >= String(value) : key === '_to' ? String(row.date || row._createdAt).slice(0, 10) <= String(value) : String(def.fields.find(f => f.name === key)?.legacy ? getValue(row, key) : row[key]) === String(value))))
+    return (rows[resourceKey] || []).filter(row => (tab === 'all' || (tab === 'archived' ? row._archived : !row._archived)) && (resourceKey !== 'spool_names' || !enablement.active || tab !== 'active' || enabledOnSite(resourceKey,row,siteId,rows)) && (!(hosted && resourceKey === 'users' && tab === 'active') || accountListed(row, inactive)) && (!query || def.fields.filter(f => f.type !== 'password').some(f => String(getValue(row, f.name) ?? '').toLowerCase().includes(query))) && Object.entries(filters).every(([key, value]) => !value || (key === '_projectId' ? (resourceKey==='orders'?orderProjectIds(rows,row.id).includes(String(value)):resourceKey==='wps'?availableWps(rows,row,String(value)):resourceKey==='certifications'||resourceKey==='welding_wires'?linkedToProject(row,rows[resourceKey==='certifications'?'certificate_projects':'wire_projects']||[],resourceKey==='certifications'?'certificateId':'wireId',String(value)):rowProject(resourceKey, row, rows) === value) : key === '_from' ? String(row.date || row._createdAt) >= String(value) : key === '_to' ? String(row.date || row._createdAt).slice(0, 10) <= String(value) : String(def.fields.find(f => f.name === key)?.legacy ? getValue(row, key) : row[key]) === String(value))))
       .sort((a, b) => {
         const left = getValue(a, sort.field), right = getValue(b, sort.field);
         if (sort.field === 'name' && ['spools', 'spool_names'].includes(resourceKey)) return compareSpoolNames(left, right) * sort.direction;
@@ -109,7 +109,7 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
           : String(left ?? '').localeCompare(String(right ?? ''), 'en', { numeric: true });
         return order * sort.direction;
       });
-  }, [rows, resourceKey, q, tab, inactive, filters, sort]);
+  }, [rows, resourceKey, q, tab, inactive, filters, sort, siteId, enablement.active]);
   const pages = Math.max(1, Math.ceil(filtered.length / size)); const currentPage = Math.min(page, pages - 1); const shown = filtered.slice(currentPage * size, (currentPage + 1) * size);
   const selectedRows = (rows[resourceKey] || []).filter(r => selected.includes(r.id));
   const mutableSelection = selectedRows.length > 0 && selectedRows.every(row => !row._archived);

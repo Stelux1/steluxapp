@@ -287,3 +287,36 @@ test('PQR file upload after editing an existing qualification', async t => {
   const response = await f.request('/api/files','POST',form);
   assert.equal(response.status,201,await response.text());
 });
+
+test('PQR multi-part PDF is complete or invisible, owner-bound, and downloadable byte for byte',async t => {
+  const {PQR_PART} = await import('../shared/pqr-transfer.ts');
+  const f=await hostedFixture(t);
+  const {record}=await (await f.request('/api/records/pqr','POST',{attribute2Id:'Q-LARGE'})).json();
+  const bytes=Buffer.alloc(7_650_000,0x5c); bytes.write('%PDF-1.7');
+  const token=crypto.randomUUID();
+  const send=(offset:number,key:string=token) => {
+    const body=new FormData();
+    body.set('token',key);body.set('name','REV1 PQR ASME P-No.1 Gr-No.1 168.3x10.97 GMAW STT 1G.pdf');
+    body.set('size',String(bytes.length));body.set('offset',String(offset));
+    body.set('file',new Blob([bytes.subarray(offset,offset+PQR_PART)]),'part.bin');
+    return f.request('/api/pqr/'+record.id+'/pdf-part','POST',body);
+  };
+  assert.equal((await send(0)).status,200);
+  assert.equal((await send(PQR_PART,crypto.randomUUID())).status,409);
+  assert.equal((await send(2*PQR_PART)).status,409);
+  assert.equal((await send(PQR_PART)).status,200);
+  assert.equal((await send(2*PQR_PART)).status,200);
+  assert.equal(f.store.list('attachments').filter(row=>row.entityId===record.id).length,0);
+  const done=await send(3*PQR_PART);
+  assert.equal(done.status,201,await done.clone().text());
+  const id=(await done.json()).record.id;
+  const parts=[];
+  for(let i=0;i<4;i++){
+    const res=await f.request('/api/files/'+id+'?part='+i);
+    assert.equal(res.status,200);
+    parts.push(Buffer.from(await res.arrayBuffer()));
+  }
+  assert.ok(Buffer.concat(parts).equals(bytes));
+  assert.equal((await send(3*PQR_PART)).status,409);
+  assert.equal((await f.request('/api/files/'+id+'?part=4')).status,416);
+});

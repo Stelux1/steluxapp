@@ -147,7 +147,10 @@ function useSpoolOptions(iso: Row, data: WeldData, keep: string) {
     if (!user.availability?.features.includes('pilots') || !resourceAvailable(user.availability, SPOOL_NAMES)) return null;
     const isoIds = new Set((rows.isometrics || []).filter(row => !row._archived && row.projectId === iso.projectId).map(row => row.id)); isoIds.add(iso.id);
     const siteId = str(data.site?.id);
-    const options = spoolOptionsForIso(activeRows(rows, SPOOL_NAMES), row => enabledOnSite(SPOOL_NAMES, row, siteId, rows), (rows.spools || []).filter(row => isoIds.has(str(row.isoId))), iso.id).map(option => option.name);
+    const catalog = activeRows(rows, SPOOL_NAMES);
+    const enabled = new Set(catalog.filter(row => enabledOnSite(SPOOL_NAMES,row,siteId,rows)).map(row => str(row.name)));
+    const options = spoolOptionsForIso(catalog, row => enabled.has(str(row.name)), (rows.spools || []).filter(row => isoIds.has(str(row.isoId))), iso.id)
+      .map(option => option.name).filter(name => enabled.has(name));
     return keep && !options.includes(keep) ? [...options, keep].sort(compareSpoolNames) : options;
   }, [rows, user, iso, data.site, keep]);
 }

@@ -339,3 +339,16 @@ test('hosted: Import CSV previews, enables on the chosen main project, replaces 
   assert.equal((await f.upload('/api/spool-names/import/preview', 'Spool name\nZZ\n', { siteId: 'site-north' })).status, 403);
   assert.ok(!f.store.list(SPOOL_NAMES).some(entry => entry.name === 'ZZ'));
 });
+
+test('Administrator enables only A-Z on active sites without touching existing welds or spools', async t => {
+  const f = await spoolHttp(t); await f.setup();
+  const spools = f.store.list('spools'), welds = f.store.list('welds');
+  const apply = () => f.json('/api/spool-names/alphabet','POST',{confirm:'A-Z'});
+  for (let i=0;i<2;i++) {
+    const res = await apply(); assert.equal(res.status,200,await res.text());
+    for (const site of f.store.list('sites')) assert.deepEqual(namesOn(f.store,site.id),SPOOL_LETTERS);
+  }
+  assert.deepEqual(f.store.list('spools'),spools); assert.deepEqual(f.store.list('welds'),welds);
+  await f.signIn('Weld reader',{generalPermission:'Read only',materialsPermission:'No access',weldingPermission:'Read only'});
+  assert.equal((await apply()).status,403);
+});

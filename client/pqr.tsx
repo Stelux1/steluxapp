@@ -1,3 +1,5 @@
+import { PqrFile, uploadLargePdf } from './pqr-transfer.tsx';
+import { PQR_LIMIT, PQR_PART } from '../shared/pqr-transfer.ts';
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, ArrowUpDown, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Download, Loader2, Pencil, Plus, Printer, RotateCcw, Trash2, Upload, X } from 'lucide-react';
@@ -83,12 +85,12 @@ export function PqrEditor({ record, onClose }: { record?: Row; onClose: () => vo
   const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [fields, setFields] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState<{ attribute: typeof PQR_ATTRIBUTES[number]; option: Row } | null>(null);
   const [checkpoint, setCheckpoint] = useState({record, values:initial});
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState('');
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setError(''); setFields({});
-    if (file && (!file.size || file.size >= 20 * 1024 * 1024)) {
+    if (file && (!file.size || file.size >= PQR_LIMIT)) {
       setError('Choose a non-empty file smaller than 20 MB.'); return;
     }
     setBusy(true);
@@ -103,15 +105,18 @@ export function PqrEditor({ record, onClose }: { record?: Row; onClose: () => vo
         setCheckpoint({record:current,values});
       }
       if (file) {
-        setUploading(true);
+        setUploading('Uploading…');
         const body = new FormData();
         body.set('entityType','pqr'); body.set('entityId',current.id); body.set('documentType',PQR_DOCUMENT_TYPE); body.set('file',file);
-        try { await api('/files', { method:'POST', body }); }
+        try {
+          if (file.size > PQR_PART && /\.pdf$/i.test(file.name)) await uploadLargePdf(current.id,file,setUploading);
+          else await api('/files', { method:'POST', body });
+        }
         catch (failure) {
           const message = (failure as ApiError).status === 413 ? 'Upload too large for the server. Choose a smaller PDF.' : (failure as Error).message;
           setError('PQR saved. File upload failed. ' + message + ' You can retry here.');
           await refresh(); return;
-        } finally { setUploading(false); }
+        } finally { setUploading(''); }
         setFile(null);
       }
       await refresh(); notify(`PQR ${record ? 'updated' : 'created'}.`); onClose();
@@ -132,9 +137,9 @@ export function PqrEditor({ record, onClose }: { record?: Row; onClose: () => vo
         {fields[attribute.name] && <small id={`${id}-error`} className="field-error">{fields[attribute.name]}</small>}</div>;
     })}
       <div className="field"><label htmlFor="pqr-validUntil">Valid until</label><input id="pqr-validUntil" type="date" value={values.validUntil} aria-invalid={Boolean(fields.validUntil)} onChange={event => { const text = event.target.value; setValues(old => ({ ...old, validUntil: text })); }}/>{fields.validUntil && <small className="field-error">{fields.validUntil}</small>}</div>
-      {canRecord('pqr', 'import', record) && <div className="field"><label htmlFor="pqr-file">File</label><input id="pqr-file" disabled={busy} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.txt" onChange={event => setFile(event.target.files?.[0] || null)}/><small className="field-hint">{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} attached. A new file is added.` : 'PDF, image or document under 20 MB.'}</small>{files.length > 0 && <ul className="pqr-file-list">{files.map(item => <li key={item.id}><a className="text-link" href={apiUrl(`/files/${item.id}`)} target="_blank" rel="noopener noreferrer">{str(item.name)}</a></li>)}</ul>}</div>}
+      {canRecord('pqr', 'import', record) && <div className="field"><label htmlFor="pqr-file">File</label><input id="pqr-file" disabled={busy} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.txt" onChange={event => setFile(event.target.files?.[0] || null)}/><small className="field-hint">{files.length ? `${files.length} file${files.length === 1 ? '' : 's'} attached. A new file is added.` : 'PDF, image or document under 20 MB.'}</small>{files.length > 0 && <ul className="pqr-file-list">{files.map(item => <li key={item.id}><PqrFile item={item}/></li>)}</ul>}</div>}
     </div>
-  </div><div className="modal-footer">{error && <div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span></div>}<button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="btn primary" disabled={busy}>{busy && <Loader2 size={15} className="spin"/>}{uploading ? "Uploading…" : busy ? "Saving…" : checkpoint.record ? 'Save changes' : 'Add'}</button></div></form></Modal>;
+  </div><div className="modal-footer">{error && <div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span></div>}<button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="btn primary" disabled={busy}>{busy && <Loader2 size={15} className="spin"/>}{uploading ? uploading : busy ? "Saving…" : checkpoint.record ? 'Save changes' : 'Add'}</button></div></form></Modal>;
 }
 
 function RemoveValueDialog({ attribute, option, onClose, onRemoved }: { attribute: string; option: Row; onClose: () => void; onRemoved: () => void }) {

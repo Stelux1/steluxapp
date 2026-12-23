@@ -1,3 +1,7 @@
+import { savePqrPart } from './pqr-transfer.ts';
+import { PQR_PART } from '../shared/pqr-transfer.ts';
+import { currentSiteScope } from './site-scope.ts';
+import { standardizeSpools } from './spool-catalog.ts';
 import { directDrawing } from '../shared/iso-pages.ts';
 import { revisionRemoval } from '../shared/revisions.ts';
 import { checkItpLinkAccess } from './itp-dashboard.ts';
@@ -499,6 +503,20 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
   };
   app.post('/api/spool-names/import/preview', spoolFile.single('file'), spoolImport(false));
   app.post('/api/spool-names/import', spoolFile.single('file'), spoolImport(true));
+  if (pilots) app.post('/api/spool-names/alphabet', (req,res) => {
+    const actor = actorOf(req), scope = currentSiteScope();
+    if (!actor.administrator || (scope && scope.allowed !== 'all') || req.body?.confirm !== 'A-Z') throw new AppError(403,'An administrator with all projects is required.');
+    access.resource('spool_names');
+    checkResourcePermission(req,'spool_names','insert');
+    checkResourcePermission(req,'spool_names','edit');
+    res.json(standardizeSpools(store,actor));
+  });
+  if (pilots) app.post('/api/pqr/:id/pdf-part', spoolFile.single('file'), (req,res) => {
+    const target = access.record('pqr',req.params.id);
+    checkResourcePermission(req,'pqr','import',target);
+    const result = savePqrPart(store,documents,actorOf(req),target.id,req.body,req.file?.buffer);
+    res.status(result.record ? 201 : 200).json(result);
+  });
   const disk = keepSiteScope(documents.upload);
   if (!availability || pilots) app.post('/api/drawings/:id/delete', (req, res) => {
     const actor = actorOf(req);
@@ -589,6 +607,15 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
   });
   app.get('/api/files/:id', (req, res) => {
     const file = access.record('attachments', String(req.params.id)); checkResourcePermission(req,String(file.entityType),'show',access.record(String(file.entityType),file.entityId,true));
+    if (file.entityType === 'pqr' && req.query.part !== undefined) {
+      const part = Number(req.query.part);
+      if (!Number.isSafeInteger(part) || part < 0 || part * PQR_PART >= Number(file.size)) throw new AppError(416,'Invalid PDF part.');
+      const bytes = documents.read(file.id);
+      if (!bytes || bytes.length !== Number(file.size)) throw new AppError(404,'This document is unavailable.');
+      res.setHeader('Cache-Control','private, no-store');
+      res.type('application/octet-stream').send(bytes.subarray(part * PQR_PART,(part+1) * PQR_PART));
+      return;
+    }
     documents.download(file.id, String(file.name), res, req.query.download === '1');
   });
   app.use('/api', (_req, _res, next) => next(new AppError(404, 'This API endpoint does not exist.')));
