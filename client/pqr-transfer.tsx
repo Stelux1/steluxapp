@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { previewPdf, PdfPreviewClosedError } from './pdf-preview.ts';
 import { PQR_PART } from '../shared/pqr-transfer.ts';
 import type { Row } from '../shared/types.ts';
 import { api, apiBlob, apiUrl } from './api.ts';
@@ -15,26 +16,32 @@ export async function uploadLargePdf(id: string, file: File, progress: (value:st
   }
 }
 
-export function PqrFile({item}:{item:Row}) {
-  const size = Number(item.size), name = String(item.name);
-  const [busy,setBusy] = useState(false), [error,setError] = useState('');
-  const [ready,setReady] = useState<{id:string,url:string}>();
-  useEffect(() => () => { if (ready) URL.revokeObjectURL(ready.url); }, [ready]);
-  if (ready && ready.id === item.id) return <a className="text-link" href={ready.url} download={name}>Save {name}</a>;
-  if (size <= PQR_PART || !/\.pdf$/i.test(name)) return <a className="text-link" href={apiUrl('/files/'+item.id)} target="_blank" rel="noopener noreferrer">{name}</a>;
+export async function readLargePdf(item: Row) {
+  const size = Number(item.size);
+  const parts: Blob[] = [];
+  for (let offset = 0; offset < size; offset += PQR_PART) {
+    const part = await apiBlob('/files/' + item.id + '?part=' + parts.length);
+    if (part.size !== Math.min(size - offset, PQR_PART)) throw new Error('Incomplete PDF.');
+    parts.push(part);
+  }
+  if (!(await parts[0].slice(0, 1024).text()).includes('%PDF-')) throw new Error('Invalid PDF.');
+  return new Blob(parts, {type: 'application/pdf'});
+}
+
+export function PqrFile({item, number}: {item: Row; number?: string}) {
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const name = String(item.name);
+  const props = {className: number ? 'record-link wps-document-link' : 'text-link', title: number ? 'Open PQR in a new tab — ' + name : name};
+  if (Number(item.size) <= PQR_PART || !/\.pdf$/i.test(name)) {
+    return <a {...props} href={apiUrl('/files/' + item.id)} target="_blank" rel="noopener noreferrer">{number || name}</a>;
+  }
   async function open() {
     setBusy(true); setError('');
     try {
-      const parts: Blob[] = [];
-      for (let offset=0;offset<size;offset+=PQR_PART) {
-        const part = await apiBlob('/files/'+item.id+'?part='+parts.length);
-        if (part.size !== Math.min(size-offset,PQR_PART)) throw new Error('Incomplete download.');
-        parts.push(part);
-      }
-      if (!(await parts[0].slice(0,1024).text()).includes('%PDF-')) throw new Error('Invalid PDF.');
-      const url = URL.createObjectURL(new Blob(parts,{type:'application/pdf'}));
-      setReady({id:item.id,url});
-    } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+      await previewPdf(() => readLargePdf(item));
+    } catch (e) {
+      if (!(e instanceof PdfPreviewClosedError)) setError((e as Error).message);
+    } finally { setBusy(false); }
   }
-  return <><button type="button" className="text-link" disabled={busy} onClick={() => void open()}>{busy ? 'Preparing PDF…' : 'Prepare download for '+name}</button>{error && <small role="alert">{error}</small>}</>;
+  return <><button type="button" {...props} disabled={busy} onClick={() => void open()}>{number || name}</button>{error && <small role="alert">{error}</small>}</>;
 }

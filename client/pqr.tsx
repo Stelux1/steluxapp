@@ -26,6 +26,15 @@ export function PqrPage() {
   const [page, setPage] = useState(0); const [size, setSize] = useState(100); const [sort, setSort] = useState<{ column: string; direction: 1 | -1 }>({ column: 'attribute26Id', direction: 1 });
   const [selected, setSelected] = useState<string[]>([]); const [editor, setEditor] = useState<Row | 'new' | null>(null); const [archiving, setArchiving] = useState<Row | null>(null); const [bulkArchive, setBulkArchive] = useState(false);
   const value = (row: Row, name: string) => name === 'validUntil' ? str(row.validUntil) : row[name] ? label('qualification_options', row[name]) : '';
+  const pdfs = useMemo(() => {
+    const latest = new Map<string, Row>();
+    for (const file of activeRows(rows, 'attachments')) {
+      if (file.entityType !== 'pqr' || !/\.pdf$/i.test(String(file.name))) continue;
+      const id = String(file.entityId);
+      if (!latest.has(id) || latest.get(id)!._createdAt < file._createdAt) latest.set(id, file);
+    }
+    return latest;
+  }, [rows]);
   const listed = useMemo(() => {
     const query = q.toLowerCase().trim();
     return (rows.pqr || []).filter(row => (tab === 'archived') === row._archived && (!query || COLUMNS.some(column => value(row, column.name).toLowerCase().includes(query)))
@@ -62,7 +71,9 @@ export function PqrPage() {
         <td><div className="wps-row-actions">{row._archived ? deletable && <button className="icon-btn" aria-label={`Restore PQR ${label('pqr', row.id)}`} title="Restore" onClick={() => setArchiving(row)}><RotateCcw size={15}/></button> : <>
           {editable && <button className="icon-btn" aria-label={`Edit PQR ${label('pqr', row.id)}`} title="Edit" onClick={() => setEditor(row)}><Pencil size={15}/></button>}
           {deletable && <button className="icon-btn" aria-label={`Delete PQR ${label('pqr', row.id)}`} title="Delete" onClick={() => setArchiving(row)}><Trash2 size={15}/></button>}</>}</div></td>
-        {COLUMNS.map(column => <td key={column.name}>{column.name === 'validUntil' ? (row.validUntil ? <span className="tabular">{formatDate(row.validUntil)}</span> : <span className="muted">—</span>) : value(row, column.name) || <span className="muted">—</span>}</td>)}
+        {COLUMNS.map(column => <td key={column.name}>{column.name === PQR_NUMBER.name && pdfs.has(row.id)
+          ? <PqrFile item={pdfs.get(row.id)!} number={value(row, column.name) || label('pqr', row.id)}/>
+          : column.name === 'validUntil' ? (row.validUntil ? <span className="tabular">{formatDate(row.validUntil)}</span> : <span className="muted">—</span>) : value(row, column.name) || <span className="muted">—</span>}</td>)}
       </tr>)}</tbody></table></TableScroll>
       {!listed.length && <EmptyState title={filtering ? 'No matching PQRs' : tab === 'archived' ? 'Nothing archived' : 'No PQRs yet'} description={filtering ? 'Try another search or clear the column searches.' : tab === 'archived' ? 'Deleted PQRs appear here.' : 'Add a PQR or import them from Excel.'} action={filtering ? <button className="btn" onClick={() => reset(() => { setQ(''); setColumnQ({}); })}>Clear search</button> : creatable && tab === 'active' ? <button className="btn primary" onClick={() => setEditor('new')}><Plus size={16}/>Add</button> : undefined}/>}
       <div className="table-footer"><span role="status" aria-live="polite">{listed.length ? `${current * size + 1}–${Math.min((current + 1) * size, listed.length)}` : '0'} of {listed.length} PQRs</span><div><span>Rows per page</span><select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>{PQR_PAGE_SIZES.map(item => <option key={item}>{item}</option>)}</select><button className="icon-btn" disabled={current === 0} aria-label="Previous page" onClick={() => setPage(current - 1)}><ChevronLeft size={17}/></button><span>{current + 1} / {pages}</span><button className="icon-btn" disabled={current >= pages - 1} aria-label="Next page" onClick={() => setPage(current + 1)}><ChevronRight size={17}/></button></div></div>

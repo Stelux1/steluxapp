@@ -1,3 +1,5 @@
+import { isoDrawingTitle, latestIsoFile } from '../shared/iso-pages.ts';
+import { apiUrl } from './api.ts';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowUpDown, BookText, ChevronDown, ChevronLeft, ChevronRight, Database, Eye, FileText, FolderOpen, Pencil, Plus, Printer, SlidersHorizontal, Trash2 } from 'lucide-react';
@@ -113,7 +115,15 @@ export function ProjectIsoOverview({ project }: { project?: Row }) {
     })}</span>;
     if (key === 'priority') return <span className="tabular">{String(value(iso, 'priority'))}</span>;
     if (key === 'projectId') return cellText(value(iso, 'projectId'));
-    if (key === 'isoNo') return <button className="record-link" onClick={() => open(iso)}>{cellText(iso.isoNo)}{iso._archived && <Badge>Archived</Badge>}</button>;
+    if (key === 'isoNo') {
+      const documents = (rows.attachments || []).filter(item => !item._archived && item.entityType === 'isometrics' && item.entityId === iso.id)
+        .sort((a, b) => b._createdAt.localeCompare(a._createdAt));
+      const { file, revision } = latestIsoFile(rows, documents, iso.id);
+      const name = <>{cellText(iso.isoNo)}{iso._archived && <Badge>Archived</Badge>}</>;
+      return file && /\.pdf$/i.test(String(file.name))
+        ? <a className="record-link" href={apiUrl('/files/' + file.id)} target="_blank" rel="noopener noreferrer" title={isoDrawingTitle(file, revision)}>{name}</a>
+        : <button className="record-link" onClick={() => open(iso)}>{name}</button>;
+    }
     if (key === 'xRay') return cellText(String(iso.xRay ?? '').trim() ? `${String(iso.xRay).replace(/%$/, '')}` : '');
     return cellText(iso[key]);
   };
