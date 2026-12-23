@@ -56,6 +56,31 @@ export function orderedWelds<T extends Values>(welds: T[], sortingDisabled = fal
   const order = (weld: T) => !sortingDisabled && typeof weld.sortOrder === 'number' && Number.isFinite(weld.sortOrder) ? weld.sortOrder : Number.POSITIVE_INFINITY;
   return [...welds].sort((a, b) => (order(a) === order(b) ? 0 : order(a) < order(b) ? -1 : 1) || naturalCompare(a.weldNo, b.weldNo));
 }
+/** The isometric LISL and its neighbour controls always follow the printed weld numbers.
+ * Legacy manual order remains available for the separate reordering workflow. */
+export function weldNumberOrder<T extends Values>(welds: T[]) {
+  return orderedWelds(welds, true);
+}
+
+export function insertionIndex(welds: Values[], number: unknown) {
+  if (!text(number)) return welds.length;
+  const next = welds.findIndex(row => naturalCompare(row.weldNo, number) > 0);
+  return next < 0 ? welds.length : next;
+}
+
+/** Suggest an editable number only for simple sequences. Never infer repair numbers. */
+export function nextWeldNumber(number: unknown, existing: Values[]) {
+  const match = /^([^0-9]*)([0-9]+)$/.exec(text(number));
+  if (!match || nonWeldCode(number) || match[2].length > 18) return '';
+  const used = new Set(existing.map(row => text(row.weldNo).toLowerCase()));
+  let index = BigInt(match[2]);
+  let candidate: string;
+  do {
+    candidate = match[1] + (++index).toString().padStart(match[2].length, '0');
+  } while (used.has(candidate.toLowerCase()));
+  return candidate;
+}
+
 /** Toasts of a saved or failed table order: the server's message when it gave one. */
 export const WELD_ORDER_MESSAGES = { saved: 'Order saved', failed: 'Something went wrong.' } as const;
 export const orderFailureMessage = (error: unknown) => text((error as { message?: unknown } | null)?.message) || WELD_ORDER_MESSAGES.failed;

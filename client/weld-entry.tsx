@@ -23,7 +23,7 @@ import {
   planWeldRange, sideSummary, typeAbbreviation, weldDiameterText, weldLocation, weldLock, WELD_ENTRY_FIELDS, SIDE_VALUES,
   MASS_EDIT_CLEAR_LABEL, MASS_EDIT_COLUMNS, MASS_EDIT_DATES, MASS_EDIT_DATE_HINT, MASS_EDIT_DIAMETER, MASS_EDIT_FLAGS_LABELS, MASS_EDIT_SECTIONS, MASS_EDIT_SELECT_NOTHING,
   LISL_EMPTY, STAMP_NONE, weldBringBackQuestion, weldDeleteQuestion, WELD_BRING_BACK_WORDING, deletedViewEmpty, stayInDeletedView, WELD_DELETE_WORDING, WELD_OPTIONS_MENU, sideCellTexts, stampOptionLabel,
-  MASS_EDIT_MANDATORY_MESSAGE, massEditMissingFields, readMassEdit, weldSortingDisabled, welderStamps, type MassEditItem,
+  MASS_EDIT_MANDATORY_MESSAGE, massEditMissingFields, readMassEdit, weldNumberOrder, insertionIndex, nextWeldNumber, welderStamps, type MassEditItem,
   CERTIFICATE_NOT_SELECTABLE, DIAMETER_MESSAGES, DUPLICATE_WELDER, EDIT_REASON_LABEL, EDIT_REASON_MAX, EDIT_REASON_WARNING, EDIT_TRACER_HINT, WELD_MANDATORY_MESSAGE, addNewEnabled, certificateSelectable, certificateSelectionErrors, chargeDetails,
   chargeOptionList, diameterErrors, diameterTextOrder, duplicateWelderErrors, editHistoryDate, editReason, newWeldDefaults, specialWeldCleared, specialWeldHidden, weldDiameterCheck, weldFormLayout, wireLabel, wpsLabel,
   RANGE_DIALOG, WELDER_PLACEHOLDER, chargeMaterialGroup, chargesForWelders, diameterRowSize, diameterSizeMm, groupWeldersForDia, materialGroupWarnings, suggestOnDia, welderFieldsDisabled, welderOptionList, weldersForWps, weldersQualifiedForDiameter,
@@ -39,8 +39,9 @@ const sortByName = (rows: Row[], key = 'name') => [...rows].sort((a, b) => str(a
 
 /** Everything the table, the form and the dialogs read for one isometric, derived once from the workspace rows. */
 /** Dia. options: one per distinct Size in inches of the catalog in the hosted profile (see diameterOptions). */
-function useWelderSlots(values: Values, errors: Values) {
+function useWelderSlots(values: Values, errors: Values, resetKey = '') {
   const [count, setCount] = useState(1);
+  useEffect(() => { setCount(1); }, [resetKey]);
   const visible = WELDERS.reduce((n,key,i) => values[key] || errors[key] ? Math.max(n,i+1) : n,count);
   return (name: string, input: ReactNode) => {
     const index = WELDERS.findIndex(key => key === name);
@@ -71,7 +72,7 @@ function useWeldData(iso: Row) {
   const { rows, allRows, welderStamps } = useWorkspace();
   return useMemo(() => {
     const all = (rows.welds || []).filter(weld => weld.isoId === iso.id);
-    const welds = orderedWelds(all.filter(weld => !weld._archived), weldSortingDisabled(iso));
+    const welds = weldNumberOrder(all.filter(weld => !weld._archived));
     const project = rows.projects?.find(row => row.id === iso.projectId);
     const site = rows.sites?.find(row => row.id === project?.siteId) ?? allRows.sites?.find(row => row.id === project?.siteId);
     const byId = (key: string) => new Map((rows[key] || []).map(row => [row.id, row]));
@@ -94,9 +95,9 @@ type WeldData = ReturnType<typeof useWeldData>;
 function Labelled({ label, error, hint, children, className = '', htmlFor, extra }: { label: string; error?: string; hint?: string; children: ReactNode; className?: string; htmlFor: string; extra?: string }) {
   return <div className={`field ${className}`}><label htmlFor={htmlFor}>{label}{extra && <span className="sr-only"> ({extra})</span>}</label>{children}{hint && <small className="field-hint">{hint}</small>}{error && <small id={`${htmlFor}-error`} className="field-error">{error}</small>}</div>;
 }
-function TextField({ label, value, onChange, error, type = 'text', required, readOnly, hint, min, max, invalid }: { label: string; value: unknown; onChange?: (value: string) => void; error?: string; type?: 'text' | 'date' | 'number'; required?: boolean; readOnly?: boolean; hint?: string; min?: number; max?: number; invalid?: boolean }) {
+function TextField({ inputRef, label, value, onChange, error, type = 'text', required, readOnly, hint, min, max, invalid }: { inputRef?: React.Ref<HTMLInputElement>; label: string; value: unknown; onChange?: (value: string) => void; error?: string; type?: 'text' | 'date' | 'number'; required?: boolean; readOnly?: boolean; hint?: string; min?: number; max?: number; invalid?: boolean }) {
   const id = `weld-${useId().replaceAll(':', '')}`;
-  return <Labelled label={required ? `${label} *` : label} error={error} hint={hint} htmlFor={id}><input id={id} type={type} value={str(value)} required={required} readOnly={readOnly} min={min} max={max} step={type === 'number' ? 'any' : undefined} aria-invalid={Boolean(error) || invalid} aria-describedby={error ? `${id}-error` : undefined} autoComplete="off" onChange={event => onChange?.(event.target.value)}/></Labelled>;
+  return <Labelled label={required ? `${label} *` : label} error={error} hint={hint} htmlFor={id}><input ref={inputRef} id={id} type={type} value={str(value)} required={required} readOnly={readOnly} min={min} max={max} step={type === 'number' ? 'any' : undefined} aria-invalid={Boolean(error) || invalid} aria-describedby={error ? `${id}-error` : undefined} autoComplete="off" onChange={event => onChange?.(event.target.value)}/></Labelled>;
 }
 function SelectField({ label, value, onChange, error, options, placeholder = 'Select', disabled, hint, className, extra, invalid, groups, placeholderDisabled }: { label: string; value: unknown; onChange: (value: string) => void; error?: string; options: { value: string; label: string; disabled?: boolean }[]; placeholder?: string; disabled?: boolean; hint?: string; className?: string; extra?: string; invalid?: boolean; groups?: { label: string; options: { value: string; label: string; disabled?: boolean }[] }[]; placeholderDisabled?: boolean }) {
   const id = `weld-${useId().replaceAll(':', '')}`;
@@ -279,6 +280,14 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
   const ndt = ndtLock(data.requests, str(weld?.id), isAdministrator(user));
   const readOnly = Boolean(lockedReason) || (ndt.locked && !ndt.editable) || (Boolean(weld) && !canRun('save-weld', { weldId: str(weld?.id) }));
   const [values, setValues] = useState<Values>(() => initialValues(weld, iso.id));
+  const numberInput = useRef<HTMLInputElement>(null);
+  const [lastAdded, setLastAdded] = useState('');
+  useEffect(() => {
+    if (lastAdded) {
+      numberInput.current?.focus();
+      numberInput.current?.select();
+    }
+  }, [lastAdded]);
   const [updatePrev, setUpdatePrev] = useState(false), [updateNext, setUpdateNext] = useState(false);
   const [note, setNote] = useState(''), [defaultDiameter, setDefaultDiameter] = useState('');
   const [error, setError] = useState(''), [fields, setFields] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false);
@@ -332,11 +341,11 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     if (value === '__length') { set({ lengthMode: 'Length in mm', diameterId: '' }); return; }
     const next = { ...values, lengthMode: 'Diameter', diameterId: value, dialen: '', ndtpercent: '' };
     const row = data.diameters.get(value), size = diameterRowSize(row), mm = diameterSizeMm(row);
-    const index = weld ? order.indexOf(weld.id) : order.length;
+    const index = weld ? order.indexOf(weld.id) : insertionIndex(data.welds, values.weldNo);
     const byId = (id?: string) => id ? data.welds.find(item => item.id === id) ?? null : null;
     const inch = diameterSizeInch(row);
     const matches = inch === null ? [] : activeRows(rows, 'wps').filter(item => item.active !== false && data.project && availableWps(rows, item, data.project.id) && wpsMatchesDiameter(item, inch)).map(item => item.id);
-    const suggestion = suggestOnDia({ values: next, diameterSize: size, previous: byId(order[index - 1]), next: byId(order[index + 1]), certificates: data.certs, lookups: data.lookups, matchingWps: matches });
+    const suggestion = suggestOnDia({ values: next, diameterSize: size, previous: byId(order[index - 1]), next: byId(order[weld ? index + 1 : index]), certificates: data.certs, lookups: data.lookups, matchingWps: matches });
     set({ ...next, ...suggestion.patch, ...(suggestion.wpsId ? { wpsId: suggestion.wpsId } : {}) });
   }
   function chooseWeldNo(value: string) {
@@ -356,7 +365,9 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     return found;
   }
   async function submit(event: FormEvent, asNew = false) {
-    event.preventDefault(); setError(''); setFields({});
+    event.preventDefault();
+    if (busy || readOnly) return;
+    setError(''); setFields({});
     if (blocked) { setError(WELD_MANDATORY_MESSAGE); setFields(missing); return; }
     const found = precheck(); if (Object.keys(found).length) { setError(Object.values(found).length === 1 ? Object.values(found)[0] : 'Please check the highlighted fields.'); setFields(found); return; }
     const target = asNew ? undefined : weld, editing = Boolean(target);
@@ -366,7 +377,16 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     if (target && !Object.keys(changes).length && !updatePrev && !updateNext) { notify('Nothing changed.'); onClose(); return; }
     const payload: Values = { ...changes, isoId: iso.id, ...(target ? { weldId: target.id, expectedVersion: target._version } : {}), ...(!weld && values.tracer ? { tracer: true } : {}), ...(updatePrev && hasPrev && editing ? { updatePrev: true } : {}), ...(updateNext && hasNext && editing ? { updateNext: true } : {}), ...(editing && editReason(note) ? { note: editReason(note) } : {}), ...(diameterCheck.needsRadio && defaultDiameter ? { defaultDiameter } : {}) };
     setBusy(true);
-    try { await post('/actions/save-weld', payload); await refresh(); notify(`Weld ${str(values.weldNo)} ${editing ? 'updated' : 'added'}.`); onClose(); }
+    try {
+      await post('/actions/save-weld', payload);
+      await refresh();
+      const savedNo = str(values.weldNo).trim();
+      notify(`Weld ${savedNo} ${editing ? 'updated' : 'added'}.`);
+      if (weld) { onClose(); return; }
+      // Carry only the proposed number. Personnel, materials and inspection data belong to the saved weld.
+      setValues({ ...initialValues(undefined, iso.id), weldNo: nextWeldNumber(savedNo, data.all) });
+      setSpoolName(''); setDefaultDiameter(''); setLastAdded(savedNo);
+    }
     catch (failure) { setError(errorMessage(failure)); setFields((failure as ApiError).fields || {}); } finally { setBusy(false); }
   }
   const e = fields, red = (name: string) => Boolean(missing[name]);
@@ -380,7 +400,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
       {side === 1 && diameterCheck.needsRadio && <fieldset className="weld-default-diameter"><legend>Default diameter:</legend>{diameterCheck.choices.map(size => <label key={size}><input type="radio" name="defaultDiameter" value={size} checked={defaultDiameter === size} onChange={() => setDefaultDiameter(size)}/>{sizeText(size)}</label>)}{(e.defaultDiameter || !diameterCheck.ok && diameterCheck.reason === 'pick') && <small className="field-error">{e.defaultDiameter || DIAMETER_MESSAGES.pick}</small>}</fieldset>}
     </div>;
   }
-  const slot = useWelderSlots(values,fields);
+  const slot = useWelderSlots(values,fields,lastAdded);
   const welderField = (name: string, label: string) => {
     if (!shown(name)) return false;
     const options = welderOptionList(welderFor(name), mode);
@@ -389,7 +409,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
   // Labels of the check boxes (all spell it Pre-HT): defined before the columns that use them while rendering.
   const flagLabel = (name: string) => weldFormLayout(mode).flat().find(item => item.name === name)?.label ?? name;
   const columns: Record<string, ReactNode> = {
-    weldNo: <TextField label="Weld no." required value={values.weldNo} error={e.weldNo} onChange={chooseWeldNo}/>,
+    weldNo: <TextField inputRef={numberInput} label="Weld no." required value={values.weldNo} error={e.weldNo} onChange={chooseWeldNo}/>,
     typeId: <SelectField label="Weld type" value={values.typeId} error={e.typeId && !missing.typeId ? e.typeId : undefined} invalid={red('typeId')} placeholder="----------" options={typeOptions(enabled('weld_types', weld?.typeId),weld?.typeId)} onChange={set1('typeId')}/>,
     welder1Id: welderField('welder1Id', 'Welder'), welder2Id: welderField('welder2Id', 'Welder 2'), welder3Id: welderField('welder3Id', 'Welder 3'), welder4Id: welderField('welder4Id', 'Welder 4'),
     coating1Id: <SelectField label="Coating 1" value={values.coating1Id} error={e.coating1Id} placeholder="------" options={options('coatings', nameOf, undefined, weld?.coating1Id)} onChange={set1('coating1Id')}/>,
@@ -427,7 +447,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
           <div className="field"><label htmlFor="weld-edit-reason">{ndt.locked ? NDT_LOCK_COMMENT_LABEL : EDIT_REASON_LABEL}</label><textarea id="weld-edit-reason" required maxLength={EDIT_REASON_MAX} rows={3} value={note} placeholder={ndt.locked ? 'Why does this weld change?' : EDIT_REASON_LABEL} aria-invalid={Boolean(e.note)} aria-describedby={e.note ? 'weld-edit-reason-error' : undefined} onChange={event => setNote(event.target.value)}/>{e.note && <small id="weld-edit-reason-error" className="field-error">{e.note}</small>}</div>
         </div>}
         <Failure message={error}/>
-        <fieldset className="weld-form-fields" disabled={readOnly}>
+        <fieldset className="weld-form-fields" disabled={readOnly || busy}>
         <div className="weld-form-columns">{layout.map((column, index) => <div key={index} className={`weld-form-column weld-form-column-${index + 1}`}>{column.map(item => <Fragment key={item.name}>{slot(item.name,columns[item.name])}</Fragment>)}</div>)}</div>
         </fieldset>
         {blocked && !readOnly && <p className="weld-blocked muted" role="status">{WELD_MANDATORY_MESSAGE}</p>}
@@ -436,7 +456,8 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
       </div>
       <div className="modal-footer">
         {weld && onDeleted && !lockedReason && ndt.editable && <button type="button" className="btn weld-dialog-delete" disabled={busy} onClick={() => setDeleting(true)}><Trash2 size={15} aria-hidden="true"/>{WELD_DELETE_WORDING.one}</button>}
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</button>
+        {!weld && <small role="status" style={{ marginRight: 'auto' }}>{lastAdded ? `Weld ${lastAdded} added. ` : ''}Press Enter to add a weld and keep this form open.</small>}
+        <button type="button" className="btn" disabled={busy} onClick={onClose}>{readOnly || !weld ? 'Close' : 'Cancel'}</button>
         {weld && !readOnly && <button type="button" className="btn" disabled={saveBlocked || !addNew} title={addNew ? undefined : 'Change Weld no. to a number this isometric does not have yet.'} onClick={event => void submit(event as unknown as FormEvent, true)}>Add new</button>}
         {!readOnly && <button className="btn primary" disabled={saveBlocked}>{busy && <Loader2 size={15} className="spin"/>}{weld ? 'Update' : 'Add'}</button>}
       </div>

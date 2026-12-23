@@ -5,7 +5,7 @@ import type { Row } from '../shared/types.ts';
 import { inOwnerSite } from '../shared/welder-data.ts';
 import {
   MASS_EDIT_FIELDS, MASS_EDIT_MANDATORY_MESSAGE, WELD_ENTRY_FIELDS, WELD_SORTING_MESSAGES, certificateErrors, hasWelder, lockContext, massEditMissingFields, missingMandatoryFields, moveWeld, neighbourOf, normalizedNdtPercent,
-  orderedWelds, planWeldRange, readMassEdit, weldLock, weldSortingDisabled, welderWpsErrors, wpsDiameterErrors, weldDiameterOf, EDIT_REASON_LABEL, EDIT_REASON_MAX, EDIT_TRACER_HINT, WELDERS, WELD_MANDATORY_MESSAGE, certificateSelectionErrors,
+  orderedWelds, weldNumberOrder, insertionIndex, planWeldRange, readMassEdit, weldLock, weldSortingDisabled, welderWpsErrors, wpsDiameterErrors, weldDiameterOf, EDIT_REASON_LABEL, EDIT_REASON_MAX, EDIT_TRACER_HINT, WELDERS, WELD_MANDATORY_MESSAGE, certificateSelectionErrors,
   diameterErrors, duplicateWelderErrors, editReason, specialWeldCleared, CERTIFICATE_NOT_SELECTABLE, NDT_LOCK_COMMENT_REQUIRED, ndtLock, ndtLockRefusal, ndtLockUseEditWeld,
 } from '../shared/weld-entry.ts';
 import { nonWeldCode } from '../shared/weld-codes.ts';
@@ -168,7 +168,6 @@ const activeWelds = (store: Store, isoId: unknown) => store.list('welds').filter
 function siteOfIso(store: Store, isoId: unknown): Row | undefined {
   try { const iso = store.get('isometrics', isoId, true); return store.get('sites', store.get('projects', iso.projectId, true).siteId, true); } catch { return undefined; }
 }
-const sortingOff = (store: Store, isoId: unknown) => { try { return weldSortingDisabled(store.get('isometrics', isoId, true)); } catch { return false; } };
 
 /** The next stored order for an isometric; welds that have none yet are numbered first so the new one really comes last. */
 function nextSortOrder(store: Store, isoId: unknown, actor: Actor) {
@@ -209,8 +208,9 @@ export function runWeldEntryAction(store: Store, key: string, data: Values, acto
       // Neighbours in table order: this weld's charge goes to the adjoining side of the previous / next weld.
       const neighbours: { weld: Row; patch: Values; locked: boolean }[] = [];
       if (data.updatePrev === true || data.updateNext === true) {
-        const order = orderedWelds(activeWelds(store, isoId), sortingOff(store, isoId)).map(weld => weld.id);
-        const anchor = existing?.id ?? '', ids = existing ? order : [...order, ''];
+        const sorted = weldNumberOrder(activeWelds(store, isoId));
+        const ids = sorted.map(weld => weld.id), anchor = existing?.id ?? '';
+        if (!existing) ids.splice(insertionIndex(sorted, merged.weldNo), 0, anchor);
         for (const [flag, which, from, to] of [['updatePrev', 'prev', 1, 2], ['updateNext', 'next', 2, 1]] as const) {
           if (data[flag] !== true) continue;
           const id = neighbourOf(ids, anchor, which); if (!id) continue;

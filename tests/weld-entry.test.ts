@@ -1171,7 +1171,7 @@ test('Edit weld attaches NDT results (Approved / Rejected, report PDF) through U
   assert.match(section, /uploadFiles\('inspection_results', record\.id, \[file\], NDT_DOCUMENT\)/, 'the PDF goes on the result');
   assert.match(section, /NDT_ATTACH_RESULTS\.map/); assert.match(section, /Choose Approved or Rejected\./, 'the result is required');
   assert.match(source, /\{weld && <NdtResultSection weld=\{weld\} phaseLocked=\{Boolean\(lockedReason\)\}\/>\}/, 'shown in Edit weld, outside the read-only fields');
-  assert.match(source, /<fieldset className="weld-form-fields" disabled=\{readOnly\}>/);
+  assert.match(source, /<fieldset className="weld-form-fields" disabled=\{readOnly \|\| busy\}>/);
   const lisl = readFileSync(new URL('../client/data-lisl.tsx', import.meta.url), 'utf8');
   assert.match(lisl, /hasFeature\('pilots'\) \? 'NDT results are attached in the weld itself/);
 });
@@ -1267,4 +1267,27 @@ test('Basics show six codes, distinguish fillet from socket, and display only NP
   const all = f.store.list('diameters');
   assert.deepEqual(standardDiameters(all,all).map(row => row.size),DIAMETER_CHART.map(size => size.od));
   assert.equal(nps(DIAMETER_CHART[6]),'1 1/4"');
+});
+
+test('Repeated Add suggests the next free number without guessing repairs or special codes', async () => {
+  const {nextWeldNumber} = await import('../shared/weld-entry.ts');
+  assert.equal(nextWeldNumber('15',[{weldNo:'16'}]),'17');
+  assert.equal(nextWeldNumber('W009',[{weldNo:'w010'}]),'W011');
+  assert.equal(nextWeldNumber('SP12',[]),'');
+  assert.equal(nextWeldNumber('12R1',[]),'');
+  assert.equal(nextWeldNumber('009',[]),'010');
+});
+
+test('LISL after Add 16 then 15 uses number order and the matching neighbours', async t => {
+  const {weldNumberOrder, insertionIndex} = await import('../shared/weld-entry.ts');
+  const f = await fixture(t);
+  for (const weldNo of ['16','15','2']) {
+    const result = await f.act('save-weld',{isoId:'iso-1',weldNo});
+    assert.equal(result.status,201,JSON.stringify(result.body));
+  }
+  const sorted = weldNumberOrder(f.store.list('welds').filter(row => row.isoId === 'iso-1' && ['16','15','2'].includes(String(row.weldNo))));
+  assert.deepEqual(sorted.map(row => row.weldNo),['2','15','16']);
+  assert.equal(insertionIndex(sorted,'11'),1);
+  assert.equal(insertionIndex(sorted,'17'),3);
+  assert.equal(insertionIndex(sorted,'1'),0);
 });
