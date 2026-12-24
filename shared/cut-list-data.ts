@@ -14,7 +14,8 @@ export interface CutListDataEntry {
 export interface CutListDataFilters {
   projectId: string;
   isoId: string;
-  spoolId: string;
+  spoolId?: string;
+  section?: string;
 }
 
 const active = (rows?: Row[]) => (rows || []).filter(row => !row._archived);
@@ -40,9 +41,12 @@ export function cutListDataEntries(rows: Record<string, Row[]>, siteId: string):
 
 const byNumber = (a: unknown, b: unknown) => String(a ?? '').localeCompare(String(b ?? ''), 'en', { numeric: true });
 
-export function filterCutListData(entries: CutListDataEntry[], { projectId, isoId, spoolId }: CutListDataFilters) {
+export const sectionName = (entry: CutListDataEntry) => String(entry.line.spoolSection || entry.spool?.name || '').trim();
+
+export function filterCutListData(entries: CutListDataEntry[], { projectId, isoId, spoolId, section }: CutListDataFilters) {
   return entries.filter(entry => (!projectId || entry.project.id === projectId)
-    && (!isoId || entry.iso.id === isoId) && (!spoolId || entry.spool?.id === spoolId));
+    && (!isoId || entry.iso.id === isoId) && (!spoolId || entry.spool?.id === spoolId)
+    && (!section || sectionName(entry) === section));
 }
 
 export function cutListSourcePath(entry: CutListDataEntry) {

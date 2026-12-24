@@ -119,7 +119,7 @@ export const availabilityFor = (profile: ReleaseProfile): Availability | undefin
       operation_phases: fields('name sort description'),
       calculation_norms: fields('name uom hoursPerUnit description'),
       calculation_lines: fields('name isoId requirementId normId quantity description'),
-      cut_list: fields('name isoId requirementId spoolId quantity lengthMm description sheet dia material schedule totalLength bevel extraLength fit1Id fit2Id fit3Id fit4Id takeoff1 takeoff2 takeoff3 takeoff4 revisionId takeoffsFixed'),
+      cut_list: fields('name isoId requirementId spoolId spoolSection quantity lengthMm description sheet dia material schedule totalLength bevel extraLength fit1Id fit2Id fit3Id fit4Id takeoff1 takeoff2 takeoff3 takeoff4 revisionId takeoffsFixed'),
     });
     // The fitting catalog of the cut list: MTO Pilot → Cut List → Cut list standards (shared/pilots.ts).
     deliverResource(availability, 'cut_fittings');

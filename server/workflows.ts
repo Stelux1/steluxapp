@@ -343,7 +343,7 @@ export function runAction(store: Store, key: string, data: Input, actor: Actor, 
           // of the source's cut list is copied; the copy starts as the draft Rev. 00 (shared/cut-list-revisions.ts).
           for (const line of store.list('cut_list').filter(row => row.isoId === source.id && inCurrentRevision(row, store.list('cut_list_revisions')) && (!row.requirementId || requirements.has(String(row.requirementId))))) {
             const calculation = Object.fromEntries(['sheet', 'dia', 'material', 'schedule', 'totalLength', 'bevel', 'extraLength', 'fit1Id', 'fit2Id', 'fit3Id', 'fit4Id'].filter(name => line[name] !== undefined).map(name => [name, line[name]]));
-            add('cut_list', { name: line.name, isoId: copy.id, requirementId: line.requirementId ? requirements.get(String(line.requirementId)) : '', spoolId: spoolFor(line.spoolId), quantity: line.quantity, lengthMm: line.lengthMm, ...calculation, description: line.description ?? '' }); lines++;
+            add('cut_list', { name: line.name, isoId: copy.id, requirementId: line.requirementId ? requirements.get(String(line.requirementId)) : '', spoolId: spoolFor(line.spoolId), spoolSection: line.spoolSection ?? '', quantity: line.quantity, lengthMm: line.lengthMm, ...calculation, description: line.description ?? '' }); lines++;
           }
           counts.push(`${lines} calculation line${lines === 1 ? '' : 's'}`);
         }

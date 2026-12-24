@@ -99,7 +99,7 @@ test('a completed cut list changes only through the logged correction of an auth
 
 test('revisions are numbered Rev. 00, Rev. 01, …; a copy keeps or recalculates the norms, a new one starts empty; completed revisions never change', async t => {
   const { store, documents, elbow, line, lines } = fixture(t);
-  line(); line({ totalLength: 500 });
+  line({ spoolSection: 'SEC 01-B' }); line({ totalLength: 500 });
   assert.throws(() => createCutListRevision(store, 'iso-1', { mode: 'new' }, editor), /Rev\. 00 is still a draft/);
   const rev0 = (await completeCutList(store, documents, 'iso-1', editor)).revision;
   // The norm changes after Rev. 00 was completed.
@@ -109,6 +109,8 @@ test('revisions are numbered Rev. 00, Rev. 01, …; a copy keeps or recalculates
   assert.deepEqual(lines(keep.id).map(row => [row.name, row.takeoff1, row.lengthMm, row.takeoffsFixed]), [['1', 22.23, 951.54, true], ['2', 22.23, 451.54, true]], 'Keep Previous Standards: the take-offs of Rev. 00');
   // The draft is edited as usual; its take-offs still come from the kept standards.
   const draftLine = lines(keep.id)[0];
+  assert.equal(revisionSnapshot(rev0)!.lines[0].spool, 'SEC 01-B');
+  assert.equal(draftLine.spoolSection, 'SEC 01-B');
   assert.equal(store.update('cut_list', draftLine.id, { bevel: 0 }, draftLine._version, editor).lengthMm, 955.54);
   assert.throws(() => createCutListRevision(store, 'iso-1', { mode: 'new' }, editor), /Rev\. 01 is still a draft/);
   // Rev. 00 has not moved: its lines, lengths and snapshot are as completed, whatever the catalog says now.

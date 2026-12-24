@@ -1,4 +1,3 @@
-import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -16,7 +15,7 @@ import { resourcePath } from './records.tsx';
 import { openPdfPreview } from './pdf-preview.ts';
 
 /** What a line row edits, as typed (numbers are parsed when the line is saved). */
-const TEXT_FIELDS = ['spoolId', 'dia', 'material', 'schedule'] as const;
+const TEXT_FIELDS = ['spoolSection', 'dia', 'material', 'schedule'] as const;
 const NUMBER_FIELDS = ['totalLength', 'bevel', 'extraLength'] as const;
 const FIT_FIELDS = CUT_LIST_FITS.map(fitField);
 const EDITABLE_FITS = FIT_FIELDS.slice(0, 2);
@@ -27,11 +26,13 @@ const draftOf = (line: Row): Draft => Object.fromEntries(EDITED.map(name => [nam
 /** A new line repeats DIA, material, SCH / WT and bevel of the line above it, as the Excel sheet is filled in. */
 const newDraft = (previous?: Row): Draft => ({ ...Object.fromEntries(EDITED.map(name => [name, ''])), ...(previous ? Object.fromEntries(['dia', 'material', 'schedule', 'bevel'].map(name => [name, text(previous[name])])) : {}) });
 const changed = (draft: Draft, line?: Row) => line ? EDITED.some(name => draft[name] !== text(line[name])) : Boolean(draft.totalLength.trim());
-const payloadOf = (draft: Draft) => ({ ...Object.fromEntries([...TEXT_FIELDS, ...EDITABLE_FITS].map(name => [name, draft[name].trim()])), ...Object.fromEntries(NUMBER_FIELDS.map(name => [name, parseLength(draft[name])])) });
+const payloadOf = (draft: Draft, line?: Row) => ({ ...Object.fromEntries([...TEXT_FIELDS, ...EDITABLE_FITS].filter(name =>
+  name !== 'spoolSection' || !line || draft[name].trim() !== text(line.spoolSection)
+).map(name => [name, draft[name].trim()])), ...Object.fromEntries(NUMBER_FIELDS.map(name => [name, parseLength(draft[name])])) });
 const NEW = 'new';
 
 /** The column headings (the Excel sheet Calculation, ISO NAME being the isometric itself). */
-const HEADINGS = ['Line', 'SPOOL', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL LENGTH', 'BEVEL', 'EXTRA LENGTH', 'FIT 1', 'FIT 2', 'Take-off 1', 'Take-off 2', 'PASTUK LENGTH'];
+const HEADINGS = ['Line', 'SPOOL SECTION', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL LENGTH', 'BEVEL', 'EXTRA LENGTH', 'FIT 1', 'FIT 2', 'Take-off 1', 'Take-off 2', 'PASTUK LENGTH'];
 
 /**
  * MTO Pilot → isometric → Cut list: the calculation table of the client's cut list Excel, with print and Excel export, in
@@ -48,10 +49,14 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
   const revisions = useMemo(() => isoRevisions(rows.cut_list_revisions, iso.id), [rows, iso.id]);
   const current = revisions.at(-1), selected = revisions.find(row => row.id === chosen) ?? current, selectedId = String(selected?.id ?? '');
   const completed = isCompleted(selected), isCurrent = selectedId === String(current?.id ?? '');
-  const lines = useMemo(() => sortLines(revisionLines(activeRows(rows, 'cut_list'), rows.cut_list_revisions, iso.id, selectedId)), [rows, iso.id, selectedId]);
+  const lines = useMemo(() => {
+    const legacy = new Map(rows.spools?.map(row => [row.id, text(row.name)]));
+    return sortLines(revisionLines(activeRows(rows, 'cut_list'), rows.cut_list_revisions, iso.id, selectedId))
+      .map((line): Row => ({ ...line, spoolSection: text(line.spoolSection) || legacy.get(text(line.spoolId)) || '' }));
+  }, [rows, iso.id, selectedId]);
   const fittingRows = useMemo(() => activeRows(rows, 'cut_fittings'), [rows]);
   const fittings = useMemo(() => new Map((rows.cut_fittings || []).map(row => [row.id, row])), [rows]);
-  const spools = useMemo(() => activeRows(rows, 'spools').filter(spool => spool.isoId === iso.id).sort((a, b) => compareSpoolNames(a.name, b.name)), [rows, iso.id]);
+
   const project = rows.projects?.find(row => row.id === iso.projectId), site = rows.sites?.find(row => row.id === project?.siteId);
   const mayAmend = completed && canEditCompletedCutList(user) && canRecord('cut_list', 'edit');
   // A draft is edited as before; a completed revision only while an authorised account corrects it.
@@ -81,8 +86,8 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
     if (completed && !reason.trim()) { setErrors(current => ({ ...current, [id]: REASON_REQUIRED })); return; }
     setSaving(id); setErrors(({ [id]: _, ...rest }) => rest);
     try {
-      if (completed) await post('/cut-list/amend', { revisionId: selectedId, action: line ? 'edit' : 'add', ...(line ? { lineId: line.id, _version: line._version } : {}), changes: payloadOf(draft), reason: reason.trim() });
-      else await api(`/records/cut_list${line ? `/${line.id}` : ''}`, { method: line ? 'PUT' : 'POST', body: JSON.stringify({ ...payloadOf(draft), ...(line ? { _version: line._version } : { isoId: iso.id, ...(selectedId ? { revisionId: selectedId } : {}) }) }) });
+      if (completed) await post('/cut-list/amend', { revisionId: selectedId, action: line ? 'edit' : 'add', ...(line ? { lineId: line.id, _version: line._version } : {}), changes: payloadOf(draft, line), reason: reason.trim() });
+      else await api(`/records/cut_list${line ? `/${line.id}` : ''}`, { method: line ? 'PUT' : 'POST', body: JSON.stringify({ ...payloadOf(draft, line), ...(line ? { _version: line._version } : { isoId: iso.id, ...(selectedId ? { revisionId: selectedId } : {}) }) }) });
       await refresh();
       setDrafts(({ [id]: _, ...rest }) => rest);
       if (completed) notify(`${label} corrected; the amended document is in the Attachments.`);
@@ -105,7 +110,7 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
     return { takeoffs, length: cutLength(numbers, takeoffs).length };
   };
   const total = lines.reduce((sum, line) => sum + lineLengths(line, fittings).length * (Number(line.quantity) || 1), 0);
-  const spoolName = (id: unknown) => String(spools.find(spool => spool.id === id)?.name ?? rows.spools?.find(spool => spool.id === id)?.name ?? '');
+
   const file = selected?.attachmentId ? rows.attachments?.find(row => row.id === selected.attachmentId) : undefined;
   const files = activeRows(rows, 'attachments').filter(row => row.entityType === 'isometrics' && row.entityId === iso.id && String(row.documentType).startsWith(`Cut list Rev ${label.slice(5)}`)).sort((a, b) => a._createdAt.localeCompare(b._createdAt));
 
@@ -158,7 +163,7 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
         const hasLegacyFits = FIT_FIELDS.slice(EDITABLE_FITS.length).some(name => draft[name]);
         return [<tr key={id} role="row" className={[dirty ? 'cut-line-dirty' : '', id === NEW ? 'cut-line-new' : '', errors[id] ? 'cut-line-invalid' : ''].join(' ')} onBlur={leave} aria-busy={saving === id}>
           <td role="cell" data-label="Line" className="cut-line-number">{line ? text(line.name) : <span className="muted">New</span>}</td>
-          <td role="cell" data-label="Spool"><select {...cell('spoolId')} aria-label={`Spool, line ${line ? text(line.name) : 'new'}`} value={draft.spoolId} onChange={event => setField(id, line, 'spoolId', event.target.value)}><option value="">—</option>{spools.map(spool => <option key={spool.id} value={spool.id}>{String(spool.name)}</option>)}{draft.spoolId && !spools.some(spool => spool.id === draft.spoolId) && <option value={draft.spoolId}>{spoolName(draft.spoolId) || 'Unavailable spool'}</option>}</select></td>
+          <td role="cell" data-label="SPOOL SECTION">{input('spoolSection', 'SPOOL SECTION')}</td>
           <td role="cell" data-label="DIA">{input('dia', 'DIA', { list: 'cut-list-diameters' })}</td>
           <td role="cell" data-label="Material">{input('material', 'Material')}</td>
           <td role="cell" data-label="SCH / WT">{input('schedule', 'SCH / WT')}</td>
@@ -180,7 +185,7 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
     {dialog === 'complete' && <CompleteDialog iso={iso} revision={current} label={revisionLabel(current?.revNo ?? 0)} lines={lines.length} total={total} onClose={() => setDialog('')}/>}
     {dialog === 'revision' && current && <NewRevisionDialog iso={iso} current={current} onClose={() => setDialog('')} onCreated={id => setChosen(id)}/>}
     {dialog === 'history' && selected && <RevisionHistory revision={selected} onClose={() => setDialog('')}/>}
-    {printing && createPortal(<CutListPrint iso={iso} project={String(site?.name ?? '')} projectNo={String(project?.internnumber ?? '')} createdBy={completed ? String(selected?.completedByName || user.name) : user.name} revision={`${label}${completed ? '' : ' (draft)'}`} date={completed ? new Date(String(selected?.completedAt)) : new Date()} lines={lines.map(line => printCells({ ...line, material: line.material || '' }, String(iso.isoNo ?? ''), spoolName(line.spoolId), lineLengths(line, fittings).length))}/>, document.body)}
+    {printing && createPortal(<CutListPrint iso={iso} project={String(site?.name ?? '')} projectNo={String(project?.internnumber ?? '')} createdBy={completed ? String(selected?.completedByName || user.name) : user.name} revision={`${label}${completed ? '' : ' (draft)'}`} date={completed ? new Date(String(selected?.completedAt)) : new Date()} lines={lines.map(line => printCells({ ...line, material: line.material || '' }, String(iso.isoNo ?? ''), text(line.spoolSection), lineLengths(line, fittings).length))}/>, document.body)}
   </section>;
 }
 

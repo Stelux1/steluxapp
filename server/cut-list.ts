@@ -74,6 +74,9 @@ export function fittingTakeoff(store: Store, id: string, frozen: StandardsSnapsh
 export function prepareCutListInput(store: Store, input: Record<string, unknown>, existing?: Row): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...existing, ...input }, next = { ...input };
   const { revision, revisionId } = cutListLineRevision(store, input, existing);
+  // Only replacing or clearing the section detaches an old spool link. Never modify the spool itself.
+  if (String(input.spoolSection ?? '').trim() || (existing && input.spoolSection !== undefined && input.spoolId === undefined)) next.spoolId = '';
+  else if (input.spoolId) next.spoolSection = '';
   if (!existing || input.revisionId !== undefined) next.revisionId = revisionId;
   if (!filled(String(merged.name ?? '').trim()) && typeof merged.isoId === 'string' && merged.isoId) {
     const revisions = store.list('cut_list_revisions', true);
@@ -136,7 +139,7 @@ export interface CutListSheet { project: string; projectNo: string; createdBy: s
 export function cutListWorkbook(sheet: CutListSheet) {
   const workbook = new ExcelJS.Workbook(); workbook.creator = 'Blitzkrieg';
   const ws = workbook.addWorksheet('Cut list', { pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
-  ws.columns = [24, 12, 10, 12, 14, 9, 16, 14, 10].map(width => ({ width }));
+  ws.columns = [24, 22, 10, 12, 14, 9, 16, 14, 10].map(width => ({ width }));
   ws.getCell('A1').value = 'Cut List'; ws.getCell('A1').font = { bold: true, size: 16 };
   ws.getCell('A3').value = 'Project:'; ws.getCell('B3').value = sheet.project;
   ws.getCell('A4').value = 'Project no:'; ws.getCell('B4').value = sheet.projectNo;

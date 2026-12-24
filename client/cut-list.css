@@ -73,6 +73,7 @@
 .cut-list-table-area .cut-list-table{width:100%;min-width:0;table-layout:fixed}
 .cut-list-table-area .cut-list-table th,.cut-list-table-area .cut-list-table td{overflow-wrap:anywhere}
 .cut-list-editor-table th:nth-child(1){width:4%}
+.cut-list-editor-table th:nth-child(2){white-space:normal;overflow-wrap:anywhere}
 .cut-list-editor-table th:is(:nth-child(2),:nth-child(4),:nth-child(6)){width:8%}
 .cut-list-editor-table th:is(:nth-child(3),:nth-child(5),:nth-child(11),:nth-child(12)){width:6%}
 .cut-list-editor-table th:nth-child(7){width:5%}

@@ -55,8 +55,8 @@ function standardsOf(store: Store, lines: Row[], frozen: StandardsSnapshot | nul
 /** One line worked out with `standards` (the Excel formula); an earlier line keeps its entered cut length. */
 function lineSnapshot(store: Store, line: Row, standards: StandardsSnapshot): LineSnapshot {
   const fits = CUT_LIST_FITS.map(slot => text(line[fitField(slot)])).filter(Boolean).map(id => ({ id, code: standards[id]?.code ?? '', takeoff: Number(standards[id]?.takeoff ?? 0) }));
-  let spool = '';
-  if (line.spoolId) { try { spool = text(store.get('spools', line.spoolId, true).name); } catch { /* unavailable */ } }
+  let spool = text(line.spoolSection);
+  if (!spool && line.spoolId) { try { spool = text(store.get('spools', line.spoolId, true).name); } catch { /* unavailable */ } }
   const calculated = isCalculationLine(line), result = calculated ? cutLength(line, CUT_LIST_FITS.map(slot => { const id = text(line[fitField(slot)]); return id ? Number(standards[id]?.takeoff ?? 0) : 0; })) : null;
   return {
     lineId: line.id, name: text(line.name), sheet: text(line.sheet), spool, spoolId: text(line.spoolId), dia: text(line.dia), material: text(line.material), schedule: text(line.schedule),
@@ -141,7 +141,7 @@ export function createCutListRevision(store: Store, isoId: string, options: { mo
         if (id && (!fitting || fitting._archived)) throw new AppError(422, `Line ${text(line.name)} uses fitting ${text(fitting?.code) || 'unavailable'}, which is no longer in the Cut list standards. Restore it there, or create a new empty cut list.`);
       }
       const active = (key: string, id: unknown) => { if (!id) return ''; try { return store.get(key, id).id; } catch { return ''; } };
-      const values = Object.fromEntries(['sheet', 'dia', 'material', 'schedule', 'totalLength', 'bevel', 'extraLength', ...CUT_LIST_FITS.map(fitField), 'quantity', 'description'].filter(name => line[name] !== undefined).map(name => [name, line[name]]));
+      const values = Object.fromEntries(['sheet', 'spoolSection', 'dia', 'material', 'schedule', 'totalLength', 'bevel', 'extraLength', ...CUT_LIST_FITS.map(fitField), 'quantity', 'description'].filter(name => line[name] !== undefined).map(name => [name, line[name]]));
       store.create('cut_list', { ...values, name: line.name, isoId, revisionId: revision.id, spoolId: active('spools', line.spoolId), requirementId: active('iso_materials', line.requirementId), ...(isCalculationLine(line) ? {} : { lengthMm: line.lengthMm }) }, actor);
       copied++;
     }
@@ -151,7 +151,7 @@ export function createCutListRevision(store: Store, isoId: string, options: { mo
 }
 
 /** Fields a change of a completed cut list may set (the computed ones are worked out again). */
-const AMENDABLE = ['name', 'sheet', 'spoolId', 'dia', 'material', 'schedule', 'totalLength', 'bevel', 'extraLength', ...CUT_LIST_FITS.map(fitField), 'quantity', 'description'];
+const AMENDABLE = ['name', 'sheet', 'spoolId', 'spoolSection', 'dia', 'material', 'schedule', 'totalLength', 'bevel', 'extraLength', ...CUT_LIST_FITS.map(fitField), 'quantity', 'description'];
 export type AmendAction = Amendment['action'];
 export interface AmendInput { revisionId: string; action: AmendAction; lineId?: string; changes?: Record<string, unknown>; version?: number; reason: string }
 /**

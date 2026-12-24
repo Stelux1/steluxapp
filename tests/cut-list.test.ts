@@ -170,8 +170,19 @@ test('hosted cut list: lines over HTTP, the Print export of the isometric, and t
   const sheet = workbook.worksheets[0], iso = store.get('isometrics', 'iso-1'), project = store.get('projects', iso.projectId);
   assert.equal(sheet.getCell('A1').value, 'Cut List');
   assert.deepEqual([sheet.getCell('A3').value, sheet.getCell('B3').value, sheet.getCell('A4').value, sheet.getCell('B4').value, sheet.getCell('G3').value, sheet.getCell('H3').value, sheet.getCell('G4').value], ['Project:', store.get('sites', project.siteId).name, 'Project no:', project.internnumber, 'Created by:', 'Cut list admin', 'Date:']);
-  assert.deepEqual((sheet.getRow(7).values as unknown[]).slice(1), ['ISO NAME', 'SPOOL', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC']);
+  assert.deepEqual((sheet.getRow(7).values as unknown[]).slice(1), ['ISO NAME', 'SPOOL SECTION', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC']);
   assert.deepEqual((sheet.getRow(8).values as unknown[]).slice(1, 8), [iso.isoNo, store.get('spools', 'spool-1').name, '1"', 'STD', 1029.31, 2, 'A106B']);
+  const section = 'A-14 / 02';
+  const before = store.get('cut_list', created.id);
+  const edit = await request('/records/cut_list/' + created.id, 'PUT', { spoolSection: section, _version: before._version });
+  assert.equal(edit.status, 200, await edit.clone().text());
+  const saved = store.get('cut_list', created.id);
+  assert.equal(saved.spoolSection, section);
+  assert.equal(saved.spoolId, '');
+  assert.equal(saved.lengthMm, 1029.31);
+  const updated = new ExcelJS.Workbook();
+  await updated.xlsx.load(await (await request('/cut-list/export?isoId=iso-1')).arrayBuffer());
+  assert.equal(updated.worksheets[0].getCell('B8').value, section);
   assert.equal((await request('/cut-list/export?isoId=missing')).status, 404);
   // The fitting catalog is maintained by the client: an administrator adds a fitting.
   assert.equal((await request('/records/cut_fittings', 'POST', { code: 'CUSTOM-1', description: 'Special bend', diameter: '4"', takeoff: 12.5 })).status, 201);
