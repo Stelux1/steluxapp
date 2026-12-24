@@ -326,9 +326,9 @@ test('Flange Size and Flange Rating suggest the reference lists and still accept
   assert.deepEqual(flangeInputErrors({ flange_size: 'DN150', flange_rating: 'PN 16' }), {});
 });
 
-test('the list shows 10 / 20 / 50 / 100 / 500 rows, 100 by default, sorted by Target Moment ascending; every column sorts', () => {
+test('the list shows 10 / 20 / 50 / 100 / 500 rows, 100 by default, sorted by Flange ID ascending; every column sorts', () => {
   assert.deepEqual(F.FLANGE_PAGE_SIZES, [10, 20, 50, 100, 500]); assert.equal(F.FLANGE_DEFAULT_PAGE_SIZE, 100);
-  assert.deepEqual(F.FLANGE_DEFAULT_SORT, { key: 'target_moment_nm', dir: 'asc' });
+  assert.deepEqual(F.FLANGE_DEFAULT_SORT, { key: 'flange_id', dir: 'asc' });
   const items = flangeItems([row({ id: 'a', target_moment_nm: 100, flange_id: 'FL-10' }), row({ id: 'b', target_moment_nm: '', flange_id: 'FL-2' }), row({ id: 'c', target_moment_nm: 20, flange_id: 'FL-1' })], [], []);
   assert.deepEqual(F.sortFlanges(items, 'target_moment_nm', 'asc').map(item => item.row.id), ['c', 'a', 'b'], '20 before 100, empty last');
   assert.deepEqual(F.sortFlanges(items, 'target_moment_nm', 'desc').map(item => item.row.id), ['a', 'c', 'b'], 'empty last in either direction');
@@ -590,4 +590,17 @@ test('SB2 N9-4: Record pass asks for a measured stress only when the flange has 
   const withTarget = f.store.get('flanges', flange.id); f.store.update('flanges', flange.id, { target_stress: '240' }, withTarget._version);
   const refused = await f.request(`/api/flanges/${flange.id}/passes`, 'POST', { ...base, stress_value: '' });
   assert.equal(refused.status, 422); assert.equal((await refused.json()).fields.stress_value, 'Enter the measured stress, above 0.');
+});
+
+test('flange mass edit updates selected records atomically and rejects identifier changes', async t => {
+  const f = await hostedFixture(t); await f.setup();
+  const ids = ['flange-1','flange-2'];
+  const versions = Object.fromEntries(ids.map(id => [id, f.store.get('flanges',id)._version]));
+  const send = (changes: object) => f.request('/api/bulk/flanges', 'POST', { ids, versions, changes });
+  assert.equal((await send({ flange_id: 'new' })).status, 422);
+  const result = await send({ gasket_type: 'Spiral', note: 'Verified' });
+  assert.equal(result.status, 200, await result.clone().text());
+  versions[ids[0]]++;
+  assert.equal((await send({ note: 'Conflict' })).status, 409);
+  for (const id of ids) assert.equal(f.store.get('flanges', id).note, 'Verified');
 });

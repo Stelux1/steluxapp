@@ -240,8 +240,10 @@ export const flangePath = (id: string) => `/weld${flangeDetailPath(id)}`;
 /** Rows per page of the list (reference: Show 10 / 20 / 50 / 100 / 500, 100 by default). */
 export const FLANGE_PAGE_SIZES = [10, 20, 50, 100, 500];
 export const FLANGE_DEFAULT_PAGE_SIZE = 100;
-/** The list opens sorted by Target Moment (Nm), ascending (reference order [[6, 'asc']]). */
-export const FLANGE_DEFAULT_SORT: { key: string; dir: 'asc' | 'desc' } = { key: 'target_moment_nm', dir: 'asc' };
+export const FLANGE_MASS_FIELDS = FLANGE_FIELDS.filter(field =>
+  !['projectId', 'isoId', 'flange_id', 'finished'].includes(field.name) && !field.hidden && !field.readonly);
+
+export const FLANGE_DEFAULT_SORT: { key: string; dir: 'asc' | 'desc' } = { key: 'flange_id', dir: 'asc' };
 /**
  * The list sorted by one of its columns: numbers as numbers, text naturally (2 before 10), empty values last in either
  * direction; equal values keep their stored order.

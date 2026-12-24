@@ -415,3 +415,17 @@ test('the Shop Welding activity counts a weld as welded with a welder and the we
   const welds = (progress: ReturnType<typeof isoProgress>) => progress.phases[0].activities.find(item => item.key === 'welding')!.progress;
   assert.equal(welds(isoProgress(input({ weldTypes: types, diameters, welds: [weld('a', { welder1Id: 'w', date: '2026-11-01' }), weld('b', { welder1Id: 'w', date: '' })] }))), 50, 'the weld without a date is not welded yet');
 });
+
+test('hosted system archive detaches spools and drawings, protects test history and scopes legacy systems', async t => {
+  const f = await hostedFixture(t); await f.setup();
+  const { projectScope } = await import('../shared/project-scope.ts');
+  const { rows } = await (await f.request('/api/bootstrap')).json();
+  assert.ok(rows.test_systems.find((row: Row) => row.id === 'test-cw')._ownerSite);
+  assert.equal(projectScope(rows, 'other-site').test_systems.length, 0);
+  const archive = (id: string) => f.request('/api/records/test_systems/' + id + '/archive', 'POST', { _version: f.db.get('test_systems', id)._version });
+  assert.equal((await archive('test-cw')).status, 422);
+  assert.ok(f.db.list('spools').some(row => row.testSystemId === 'test-cw'));
+  const response = await archive('test-sk');
+  assert.equal(response.status, 200, await response.clone().text());
+  for (const key of ['isometrics','spools']) assert.equal(f.db.list(key).some(row => row.testSystemId === 'test-sk'), false);
+});

@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpDown, Check, ChevronDown, Download, Eye, FileText, Loader2, Pencil, Plus, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 import {
-  ALIGNMENT_MAX_MM, ALIGNMENT_POINTS, FLANGE_ASSEMBLY_CHECKLIST, FLANGE_COMPLETION_CHECKS, FLANGE_DEFAULT_PAGE_SIZE, FLANGE_DEFAULT_SORT, FLANGE_DETAIL_CARDS, FLANGE_GENERAL_DOCUMENT,
+  ALIGNMENT_MAX_MM, ALIGNMENT_POINTS, FLANGE_ASSEMBLY_CHECKLIST, FLANGE_COMPLETION_CHECKS, FLANGE_DEFAULT_PAGE_SIZE, FLANGE_DEFAULT_SORT, FLANGE_MASS_FIELDS, FLANGE_DETAIL_CARDS, FLANGE_GENERAL_DOCUMENT,
   FLANGE_HARDCOPY_DOCUMENT, FLANGE_LIST_COLUMNS, FLANGE_PAGE_SIZES, FLANGE_PREPARATION_CONTROLS, FLANGE_PROTOCOL_DOCUMENT, FLANGE_STATUSES, METHOD_FIELDS, NO_FLANGE_FILTERS, PASS_NUMBERS, RECORD_INPUT_FIELDS,
   RECORD_PASS_ROWS, SIGNATURE_ROLES, TIGHTENING_METHODS, alignmentDifference, filterFlanges, finalPass, flangeDetailPath, flangeDocumentDeleteRefusal, flangeDocuments, flangeItems, flangeMissingMasterData,
   flangeValidationProposals, gateOpen, flangeMoment, isoFlangeCount, latestRecord, leakTestsNewestFirst, openDeviations, passStressRequired, recordSignatures, registeredPdf, releaseGate, selectedFlanges, sortFlanges, workflowOptions,
@@ -12,11 +12,39 @@ import {
 import type { Row } from '../shared/types.ts';
 import { ApiError, api, apiBlob, apiUrl, formatDate, post } from './api.ts';
 import { ArchiveRecordDialog } from './archive-record.tsx';
-import { Badge, Dropdown, EmptyState, Modal, SearchInput, TableScroll } from './components.tsx';
+import { Badge, Dropdown, EmptyState, FieldInput, Modal, SearchInput, TableScroll } from './components.tsx';
 import { activeRows, useWorkspace } from './context.tsx';
 import { RecordEditor } from './dialogs.tsx';
 import { FlangeLabelsPdfButton, FlangeReportPdfButton, PdfDocumentButton } from './pdf-documents.tsx';
 import { usePilot } from './pilot.tsx';
+
+function FlangeMassEdit({ records, onClose, onSaved }: { records: Row[]; onClose: () => void; onSaved: () => void }) {
+  const { refresh, notify } = useWorkspace();
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const changes = Object.fromEntries(Object.entries(values).filter(([, value]) => String(value ?? '').trim() !== ''));
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (busy || !Object.keys(changes).length) return;
+    setBusy(true);
+    try {
+      await post('/bulk/flanges', { ids: records.map(row => row.id), versions: Object.fromEntries(records.map(row => [row.id, row._version])), changes });
+      await refresh();
+      notify(`${records.length} flanges updated.`);
+      onSaved();
+    } catch (problem) { setError((problem as Error).message); } finally { setBusy(false); }
+  }
+  return <Modal wide title="Mass Edit" subtitle={`${records.length} selected flanges. Leave fields blank to keep existing values.`} onClose={() => !busy && onClose()}>
+    <form onSubmit={submit}>
+      <div className="modal-body form-grid">{FLANGE_MASS_FIELDS.map(field =>
+        <FieldInput key={field.name} field={{ ...field, required: false, default: undefined }} value={values[field.name] ?? ''} onChange={value => setValues(old => ({ ...old, [field.name]: value }))}/>
+      )}</div>
+      {error && <div role="alert" className="alert error">{error}</div>}
+      <div className="modal-footer"><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+        <button className="btn primary" disabled={busy || !Object.keys(changes).length}>Update {records.length} flanges</button></div>
+    </form>
+  </Modal>;
+}
 import { TablePage } from './records.tsx';
 import { SignaturePad } from './signatures.tsx';
 
@@ -33,6 +61,7 @@ function FlangeManagement({ embedded = false }: { embedded?: boolean }) {
   const isoId = embedded ? '' : params.get('isoId') || '';
   const [filters, setFilters] = useState<FlangeFilters>({ ...NO_FLANGE_FILTERS });
   const [open, setOpen] = useState(false), [page, setPage] = useState(0), [size, setSize] = useState(FLANGE_DEFAULT_PAGE_SIZE);
+  const [mass, setMass] = useState<Row[] | null>(null);
   const [sort, setSort] = useState(FLANGE_DEFAULT_SORT);
   const [editor, setEditor] = useState<Row | 'new' | null>(null), [deleting, setDeleting] = useState<Row | null>(null), [documents, setDocuments] = useState<Row | null>(null);
   const [ticked, setTicked] = useState<string[]>([]), [hiddenColumns, setHiddenColumns] = useState<string[]>(() => FLANGE_LIST_COLUMNS.filter(column => column.hidden).map(column => column.key));
@@ -68,6 +97,7 @@ function FlangeManagement({ embedded = false }: { embedded?: boolean }) {
   const clear = () => { setFilters({ ...NO_FLANGE_FILTERS }); clearIso(); };
   const actions = <div className="heading-actions">
     {canRecord('flanges', 'export') && <button className="btn" onClick={() => void exportXlsx()} disabled={!chosen.length} title={chosen.length ? undefined : 'Tick at least one flange first.'}><Download size={16}/>Export</button>}
+    {canRecord('flanges', 'edit') && <button className="btn" disabled={!chosen.length || chosen.some(item => !canRecord('flanges', 'edit', item.row))} onClick={() => setMass(chosen.map(item => item.row))}><Pencil size={16}/>Mass Edit</button>}
     <FlangeReportPdfButton ids={chosenIds}/>
     <FlangeLabelsPdfButton ids={chosenIds}/>
     <button className={`btn ${open || filterCount ? 'active-filter' : ''}`} aria-expanded={open} aria-controls="flange-filters" onClick={() => setOpen(v => !v)}><SlidersHorizontal size={16}/>Filter{filterCount > 0 && <span className="count-pill">{filterCount}</span>}</button>
@@ -93,6 +123,7 @@ function FlangeManagement({ embedded = false }: { embedded?: boolean }) {
         <button className="btn small" disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button><span>{current + 1} / {pages}</span><button className="btn small" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Next</button></div></div>
     </div>
     {editor && <RecordEditor resourceKey="flanges" record={editor === 'new' ? undefined : editor} defaults={isoId ? { isoId } : {}} onClose={() => setEditor(null)}/>}
+    {mass && <FlangeMassEdit records={mass} onClose={() => setMass(null)} onSaved={() => { setTicked([]); setMass(null); }}/>}
     {deleting && <ArchiveRecordDialog resourceKey="flanges" record={deleting} onClose={() => setDeleting(null)}/>}
     {documents && <FlangeDocuments flange={documents} onClose={() => setDocuments(null)}/>}
   </div>;

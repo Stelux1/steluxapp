@@ -22,7 +22,15 @@ function narrowToProjects(rows: Record<string, Row[]>, projectRows: Row[], sites
   if (rows.service_requests) { const spools = new Set(scoped.spools.map(row => row.id)), requirements = new Set(scoped.iso_materials.map(row => row.id)); scoped.service_requests = rows.service_requests.filter(row => row.spoolId ? spools.has(String(row.spoolId)) : requirements.has(String(row.requirementId))); }
   const welds = new Set(scoped.welds.map(row => row.id));
   for (const key of ['inspection_requests', 'inspection_results', 'repairs']) scoped[key] = (rows[key] || []).filter(row => welds.has(String(row.weldId)));
-  scoped.test_systems = (rows.test_systems || []).filter(row => !row.projectId || projects.has(String(row.projectId)));
+  // A legacy system may also be in use by a different site's drawings.
+  const assigned = new Set([...scoped.isometrics, ...scoped.spools].map(row => row.testSystemId));
+  scoped.test_systems = (rows.test_systems || []).filter(row => assigned.has(row.id) ||
+    ((!row.projectId || projects.has(String(row.projectId))) && (!row._ownerSite || sites.some(site => site.id === row._ownerSite))));
+  if (rows.test_systems) {
+    const systems = new Set(scoped.test_systems.map(row => row.id));
+    for (const key of ['hydrotest_requests', 'hydrotest_results']) if (rows[key])
+      scoped[key] = rows[key].filter(row => systems.has(String(row.testSystemId)));
+  }
   const ids = Object.fromEntries(Object.entries(scoped).map(([key, values]) => [key, new Set(values.map(row => row.id))]));
   scoped.attachments = (rows.attachments || []).filter(row => ids[String(row.entityType)]?.has(String(row.entityId)));
   return scoped;

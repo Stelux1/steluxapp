@@ -9,15 +9,14 @@
 
 /*
  * The table fits its box (client change list 22.11.2026, D6): fixed layout with deliberate widths, compact type, Material ①,
- * Material ② taking the rest. Long material and WPS texts wrap to two lines with the full text as tooltip. The box scrolls
- * up and down with a sticky header; below 920 px of content it scrolls sideways inside the box (no hint line).
+ * Material ② taking the rest. Long material and WPS texts wrap to two lines with the full text as tooltip. The page scrolls vertically; below 920 px of content it scrolls sideways inside the box (no hint line).
  * Budget: 1280 px viewport minus the 248 px sidebar leaves about 958 px inside the box. The fixed columns add up to 816 px, the
  * two Material columns share the rest; the table never asks for more than its box above the 920 px minimum. A fixed-layout cell
  * still widens its column when its padding is wider than the column, so every cell's padding fits its column (the select cell
  * overrides the 20 / 7 px padding of the shared .select-cell), and the cells clip what does not fit instead of pushing the
  * scroll width out.
  */
-.weld-table-box { overflow: auto; max-height: max(420px, calc(100vh - 170px)); border-top: 1px solid var(--line); overscroll-behavior: contain; }
+.weld-table-box { overflow-x: auto; border-top: 1px solid var(--line); }
 .weld-table-box:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .weld-table { table-layout: fixed; width: 100%; min-width: 920px; border-collapse: separate; border-spacing: 0; white-space: normal; font-variant-numeric: tabular-nums; }
 .weld-col-wn { width: 66px; } .weld-col-type { width: 40px; } .weld-col-wd { width: 58px; } .weld-col-vt { width: 34px; }
@@ -98,7 +97,7 @@
   .weld-panel-heading { padding: 10px 12px; }
   .weld-actions { margin-left: 0; width: 100%; }
   .weld-panel > .alert { margin-inline: 12px; }
-  .weld-table-box { max-height: max(420px, calc(100vh - 120px)); }
+
   .weld-delete-list { columns: 2; }
 }
 @media print { .weld-actions, .weld-table .select-cell, .weld-table .weld-options, .weld-col-options, .weld-col-select { display: none; } .weld-table-box { max-height: none; overflow: visible; } .weld-table { min-width: 0; } .weld-table th { position: static; } }

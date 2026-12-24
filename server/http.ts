@@ -42,6 +42,7 @@ import { dropCompletionInput } from './releases.ts';
 import { projectInPilot } from '../shared/project-scope.ts';
 import { documentStorage, type DocumentStorage } from './documents.ts';
 import { ENABLEMENT_INPUT, enablementKey } from '../shared/weld-catalogs.ts';
+import { FLANGE_MASS_FIELDS } from '../shared/flanges.ts';
 import { FLAG_BULK_RESOURCES, flagBulkAllowed } from '../shared/welder-data.ts';
 import { withLegacyValues } from './welder-data.ts';
 import { addNotification, bellOf, markAllRead, markRead, notifyTransferOrder, type Viewer } from './notifications.ts';
@@ -188,7 +189,7 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
     const materialBulk = pilots && req.path === '/bulk/materials';
     // Controlled / Accepted of the ticked welding wires and certificates (nothing else is bulk-editable there, see the route).
     const flagBulk = pilots && FLAG_BULK_RESOURCES.some(key => req.path === `/bulk/${key}`);
-    if (availability && (/^\/import(?:\/|$)/.test(req.path) || /^\/bulk(?:\/|$)/.test(req.path) && !projectBulk && !catalogBulk && !materialBulk && !flagBulk || req.path === '/revisions' && !pilots)) return next(new AppError(404, 'This resource could not be found.'));
+    if (availability && (/^\/import(?:\/|$)/.test(req.path) || /^\/bulk(?:\/|$)/.test(req.path) && !projectBulk && !catalogBulk && !materialBulk && !flagBulk && !(pilots && req.path === '/bulk/flanges') || req.path === '/revisions' && !pilots)) return next(new AppError(404, 'This resource could not be found.'));
     // The rest of the request runs inside the account's project site scope (derived once, see server/site-scope.ts).
     runInSiteScope(scope, next);
   });
@@ -226,6 +227,12 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
     const siteRows = choice && (choice.sites || []).length > 1 ? { siteRows: choice } : {};
     if (user.siteRequired) { res.setHeader('Cache-Control', 'no-store'); res.json({ user, rows: choice || {}, activity: [], ...siteRows, ...sessionSiteId }); return; }
     const rows = Object.fromEntries(RESOURCES.filter(r =>r.key==='attachments'||canResource(user,r.key)).map(r => [r.key, readableRows(req, r.key, true)]));
+    // The hosted form omits the legacy sub-project field. Keep the owning site for workspace filtering.
+    if (pilots && rows.test_systems && rows.projects) {
+      const sites = new Map(rows.projects.map(row => [row.id, row.siteId]));
+      const owners = new Map(store.list('test_systems', true).map(row => [row.id, sites.get(String(row.projectId))]));
+      rows.test_systems = rows.test_systems.map(row => ({ ...row, _ownerSite: owners.get(row.id) ?? '' }));
+    }
     const activity = visibleAudit(req, store.activity(100));
     // Pilots: one summary per visible isometric and the Status (%) of each visible project (the same numbers in both pilots), and what Copy isometrics may carry.
     const extra = pilots && user.pilot ? { isoSummaries: rows.isometrics ? isoSummariesFor(store, availability, pilotIsometrics(rows.isometrics, user.pilot)) : {}, projectStatus: rows.projects ? projectStatusesFor(store, availability, rows.projects) : {}, copyParts: access.copyParts(user.id, user.siteId), welderStamps: weldStamps(rows), isoCores: access.isoCores(user.id, user.siteId ?? '') } : {};
@@ -396,6 +403,8 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
     if (resource.readonly || resource.key === 'users') throw new AppError(405, 'Bulk editing is unavailable for this record type.');
     if (!Array.isArray(req.body.ids) || !req.body.ids.length || req.body.ids.length > 500 || new Set(req.body.ids).size !== req.body.ids.length) throw new AppError(422, 'Select between 1 and 500 unique records.');
     if (!req.body.changes || typeof req.body.changes !== 'object' || Array.isArray(req.body.changes) || !Object.keys(req.body.changes).length) throw new AppError(422, 'Choose fields to update.');
+    if (resource.key === 'flanges' && Object.keys(req.body.changes).some(key => !FLANGE_MASS_FIELDS.some(field => field.name === key)))
+      throw new AppError(422, 'Flange identifiers, ownership and completion cannot be mass edited.');
     // Mass edit materials (pilots): every filled field at once, never Material No.
     if (pilots && resource.key === 'materials') { req.body.changes = materialMassEdit(req.body.changes); assertMaterialsInScope(store, req.body.ids); }
     dropCompletionInput(resource.key, req.body.changes);

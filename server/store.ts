@@ -9,7 +9,7 @@ import { SITE_REFUSED } from '../shared/site-scope.ts';
 import { SITE_OWNED, SITE_UNIQUE, inOwnerSite, ownerRows, siteUniqueClash } from '../shared/welder-data.ts';
 import { parsePermissionRules } from '../shared/permissions.ts';
 import { isoBudgets, isoInputErrors } from '../shared/iso-status.ts';
-import { APPROVAL_NEEDS_DOCUMENT, TS_APPROVED, hasSignedDocument, hydrotestErrors, spoolsOfSystem } from '../shared/hydrotest.ts';
+import { APPROVAL_NEEDS_DOCUMENT, TS_APPROVED, hasSignedDocument, hydrotestErrors, isoTestSystemIds, spoolsOfSystem } from '../shared/hydrotest.ts';
 import { flangeInputErrors, flangeStoredValue } from '../shared/flanges.ts';
 import { isoItpLinks, itpSlotRefresh } from '../shared/itp-dashboard.ts';
 import { nextPunchNumber, normalizePunch, punchInputErrors } from '../shared/punch.ts';
@@ -430,6 +430,18 @@ export class Store {
       if (key === 'uoms' && this.hostedRules && !row._archived && this.list('materials').some(material => uomOfMaterial(material, row))) throw new AppError(422, UOM_IN_USE);
       this.guardStandardCode(key, row, actor, true);
       if (!row._archived) {
+        if (this.hostedRules && key === 'test_systems') {
+          if (['hydrotest_requests', 'hydrotest_results'].some(kind => this.list(kind).some(item => item.testSystemId === id)))
+            throw new AppError(422, 'This system has hydrotest plans or results. Keep the system to preserve its test history.');
+          const isometrics = this.list('isometrics');
+          const spools = this.list('spools');
+          for (const { spool } of spoolsOfSystem(id, { spools, isometrics }))
+            this.update('spools', spool.id, { testSystemId: '' }, spool._version, actor);
+          for (const iso of isometrics.filter(item => item.testSystemId === id)) {
+            const next = isoTestSystemIds(iso, { spools }).find(value => value !== id) || '';
+            this.update('isometrics', iso.id, { testSystemId: next }, iso._version, actor);
+          }
+        }
         if (key === 'articles' && this.list('rentals').some(r => r.articleId === id && Number(r.quantity) > Number(r.returned) && r.status !== 'Consumed')) throw conflict('Return outstanding rentals before archiving this article.');
         if(this.hostedRules&&key==='welders')archiveWelderQualifications(this,id,actor);
         for(const relation of RELATIONS[key]||[])for(const link of this.list(relation.resource).filter(l=>l[relation.ownerKey]===id)){const marked=this.update(relation.resource,link.id,{ownerArchived:true},link._version,actor);this.archive(relation.resource,marked.id,marked._version,actor);}

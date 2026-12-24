@@ -1200,7 +1200,8 @@ test('D1–D9: the LISL table has one title, the client\'s headers, Pre-HT and P
   assert.match(css, /\.weld-table \{ table-layout: fixed; width: 100%; min-width: 920px;/, 'fixed layout that fits about 970 px of content (1280 px with the sidebar open)');
   assert.doesNotMatch(css, /min-width: 1280px/);
   assert.match(css, /\.weld-table th \{ position: sticky; top: 0;/, 'the header stays while the welds scroll');
-  assert.match(css, /\.weld-table-box \{ overflow: auto; max-height: max\(420px, calc\(100vh - 170px\)\);/);
+  assert.match(css, /\.weld-table-box \{ overflow-x: auto;/);
+  assert.doesNotMatch(css, /\.weld-table-box \{[^}]*max-height: max/);
   // The fixed columns leave room for the two Material columns at 1280 px (about 970 px of content).
   const widths = new Map<string, number>();
   for (const match of css.matchAll(/((?:\.weld-col-[a-z0-9-]+(?:, )?)+) \{ width: (\d+)px; \}/g)) for (const name of match[1].split(', ')) widths.set(name.replace('.weld-col-', ''), Number(match[2]));

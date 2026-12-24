@@ -12,6 +12,9 @@ import { RecordEditor } from './dialogs.tsx';
 /** Path of the Spools tab filtered by one test system (the reference's folder icon and name link). */
 export const hydrotestSpoolsPath = (systemId: string) => `/welding/test_systems?tab=spools&testSystem=${encodeURIComponent(systemId)}`;
 const text = (value: unknown) => String(value ?? '').trim();
+const natural = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' });
+const byName = (a: Row, b: Row) => natural(text(a.name), text(b.name));
+type Filters = { testSystem: string; project: string; iso: string; spool: string; pressure: string };
 const dash = (value: string) => value || '-';
 
 /** The coloured square of a test system or spool state (Approved green, Testing not applicable red, Not set blue; a spool without a system red). */
@@ -40,10 +43,11 @@ export function HydrotestRelease() {
   const { canRecord } = useWorkspace(); const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'spools' ? 'spools' : 'systems';
   const systemId = params.get('testSystem') || '', projectId = params.get('project') || '';
+  const filters: Filters = { testSystem: systemId, project: projectId, iso: params.get('iso') || '', spool: params.get('spool') || '', pressure: params.get('pressure') || '' };
   const [dialog, setDialog] = useState<Dialog | null>(null);
   if (!canRecord('test_systems')) return <EmptyState title="You do not have rights to open this page." description="Ask an administrator to add the Test systems area to your profile."/>;
-  const go = (next: Tab, filter: { testSystem?: string; project?: string } = {}) => {
-    const query = new URLSearchParams(); if (next === 'spools') { query.set('tab', 'spools'); if (filter.testSystem) query.set('testSystem', filter.testSystem); if (filter.project) query.set('project', filter.project); }
+  const go = (next: Tab, filter: Partial<Filters> = {}) => {
+    const query = new URLSearchParams(); if (next === 'spools') { query.set('tab', 'spools'); for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value); }
     setParams(query);
   };
   const tabs: [Tab, string][] = [['systems', 'Test systems'], ['spools', 'Spools']];
@@ -54,7 +58,7 @@ export function HydrotestRelease() {
     <section className="panel hydrotest-panel">
       <div className="table-card-top"><div className="table-tabs" role="tablist" aria-label="Hydrotest release" onKeyDown={keyMove}>{tabs.map(([key, title]) => <button key={key} id={`hydrotest-tab-${key}`} role="tab" aria-selected={tab === key} aria-controls={`hydrotest-panel-${key}`} tabIndex={tab === key ? 0 : -1} className={tab === key ? 'selected' : ''} onClick={() => go(key)}>{title}</button>)}</div></div>
       <div role="tabpanel" id={`hydrotest-panel-${tab}`} aria-labelledby={`hydrotest-tab-${tab}`}>
-        {tab === 'systems' ? <SystemList setDialog={setDialog}/> : <SpoolList systemId={systemId} projectId={projectId} setDialog={setDialog}/>}
+        {tab === 'systems' ? <SystemList setDialog={setDialog}/> : <SpoolList filters={filters} setDialog={setDialog}/>}
       </div>
     </section>
     {dialog?.kind === 'system' && <RecordEditor resourceKey="test_systems" record={dialog.record} onClose={() => setDialog(null)}/>}
@@ -64,7 +68,7 @@ export function HydrotestRelease() {
     {dialog?.kind === 'results' && <ResultDialog systemId={systemId} onClose={() => setDialog(null)}/>}
     {dialog?.kind === 'history' && <ResultsHistory systemId={systemId} onClose={() => setDialog(null)}/>}
     {dialog?.kind === 'documents' && <DocumentsDialog system={dialog.system} onClose={() => setDialog(null)}/>}
-    {dialog?.kind === 'filter' && <FilterDialog systemId={systemId} projectId={projectId} onApply={filter => { go('spools', filter); setDialog(null); }} onClose={() => setDialog(null)}/>}
+    {dialog?.kind === 'filter' && <FilterDialog filters={filters} onApply={filter => { go('spools', filter); setDialog(null); }} onClose={() => setDialog(null)}/>}
   </div>;
 }
 
@@ -101,19 +105,22 @@ function DeleteSystem({ system, onClose }: { system: Row; onClose: () => void })
   </Modal>;
 }
 
-function SpoolList({ systemId, projectId, setDialog }: { systemId: string; projectId: string; setDialog: (dialog: Dialog) => void }) {
+function SpoolList({ filters, setDialog }: { filters: Filters; setDialog: (dialog: Dialog) => void }) {
+  const { testSystem: systemId, project: projectId, iso: isoId, spool: spoolName, pressure } = filters;
   const { rows, label, canRun, canRecord } = useWorkspace(); const [q, setQ] = useState(''); const [checked, setChecked] = useState<string[]>([]);
   const isoOf = useMemo(() => new Map(activeRows(rows, 'isometrics').map(iso => [iso.id, iso])), [rows.isometrics]);
   const systems = useMemo(() => new Map(activeRows(rows, 'test_systems').map(system => [system.id, system])), [rows.test_systems]);
   const projects = useMemo(() => new Map(activeRows(rows, 'projects').map(project => [project.id, project])), [rows.projects]);
   const system = systemId ? systems.get(systemId) : undefined;
   const all = activeRows(rows, 'spools').map(spool => { const iso = isoOf.get(text(spool.isoId)); const id = spoolTestSystemId(spool, iso); return { spool, iso, system: systems.get(id) }; }).filter(entry => entry.iso);
-  const list = all.filter(({ spool, iso, system: own }) => (!systemId || own?.id === systemId) && (!projectId || iso!.projectId === projectId)
+  const list = all.filter(({ spool, iso, system: own }) => (systemId === 'unassigned' ? !own : !systemId || own?.id === systemId)
+    && (!isoId || iso!.id === isoId) && (!spoolName || text(spool.name) === spoolName)
+    && (!pressure || text(iso!.testPressure) === pressure) && (!projectId || iso!.projectId === projectId)
     && (!q || [spool.name, iso!.isoNo, own?.name, projects.get(text(iso!.projectId))?.internnumber].some(value => text(value).toLowerCase().includes(q.toLowerCase()))))
     .sort((a, b) => text(a.iso!.testPressure).localeCompare(text(b.iso!.testPressure), 'en', { numeric: true }) || text(a.iso!.isoNo).localeCompare(text(b.iso!.isoNo), 'en', { numeric: true }) || text(a.spool.name).localeCompare(text(b.spool.name), 'en', { numeric: true }));
   const selected = list.filter(entry => checked.includes(entry.spool.id)).map(entry => entry.spool.id);
   const mayMove = canRun('hydrotest-move', {}), mayRelease = canRun('hydrotest-release', {}), mayResult = canRun('hydrotest-result', {});
-  const filtered = [systemId && (system ? `Test system ${text(system.name)}` : 'Test system unavailable'), projectId && `Project ${label('projects', projectId)}`].filter(Boolean).join(' · ');
+  const filtered = [isoId && text(isoOf.get(isoId)?.isoNo), spoolName && `Spool ${spoolName}`, pressure && `Test pressure ${pressure}`, systemId && (systemId === 'unassigned' ? 'No test system' : system ? `Test system ${text(system.name)}` : 'Test system unavailable'), projectId && `Project ${label('projects', projectId)}`].filter(Boolean).join(' · ');
   return <>
     <div className="hydrotest-bar" role="toolbar" aria-label="Spools">
       {system && <button className="btn small primary" disabled={!mayRelease} title={mayRelease ? undefined : 'Your profile may not make a hydrotest release.'} onClick={() => setDialog({ kind: 'release', system })}><Play size={14}/>Hydrotest release</button>}
@@ -126,7 +133,7 @@ function SpoolList({ systemId, projectId, setDialog }: { systemId: string; proje
       <span className="hydrotest-bar-status" role="status">{selected.length ? `${selected.length} checked` : filtered}</span>
     </div>
     {system && <div className="hydrotest-system-head"><h2><StateSquare colour={testSystemColour(system)} meaning={colourMeaning(system)}/>{text(system.name)}</h2><button className="btn small" onClick={() => setDialog({ kind: 'documents', system })}><Paperclip size={14}/>Attachments</button></div>}
-    <div className="table-toolbar"><SearchInput value={q} onChange={setQ} placeholder="Search spools…"/>{(systemId || projectId) && <Link className="text-link" to="/welding/test_systems?tab=spools"><X size={13}/>Clear filter</Link>}</div>
+    <div className="table-toolbar"><SearchInput value={q} onChange={setQ} placeholder="Search spools…"/>{filtered && <Link className="text-link" to="/welding/test_systems?tab=spools"><X size={13}/>Clear filter</Link>}</div>
     {list.length ? <TableScroll><table className="data-table"><caption className="sr-only">Spools with their test system</caption><thead><tr>{SPOOL_COLUMNS.map(column => column === 'Check'
       ? <th key={column} scope="col" className="select-cell"><span className="sr-only">Check</span><input type="checkbox" aria-label="Check all spools" checked={list.length > 0 && list.every(entry => checked.includes(entry.spool.id))} onChange={event => setChecked(event.target.checked ? list.map(entry => entry.spool.id) : [])}/></th>
       : <th key={column} scope="col">{column}</th>)}</tr></thead><tbody>
@@ -142,12 +149,27 @@ function SpoolList({ systemId, projectId, setDialog }: { systemId: string; proje
   </>;
 }
 
-function FilterDialog({ systemId, projectId, onApply, onClose }: { systemId: string; projectId: string; onApply: (filter: { testSystem: string; project: string }) => void; onClose: () => void }) {
-  const { rows, label } = useWorkspace(); const [system, setSystem] = useState(systemId), [project, setProject] = useState(projectId);
-  return <Modal title="Filter" onClose={onClose}><form onSubmit={event => { event.preventDefault(); onApply({ testSystem: system, project }); }}>
+function FilterDialog({ filters, onApply, onClose }: { filters: Filters; onApply: (filter: Filters) => void; onClose: () => void }) {
+  const { rows, label } = useWorkspace();
+  const [draft, setDraft] = useState(filters);
+  const isos = activeRows(rows, 'isometrics').filter(row => !draft.project || row.projectId === draft.project)
+    .sort((a,b) => natural(text(a.isoNo), text(b.isoNo)));
+  const selected = isos.filter(row => !draft.iso || row.id === draft.iso);
+  const ids = new Set(selected.map(row => row.id));
+  const unique = (values: string[]) => [...new Set(values.filter(Boolean))].sort(natural).map(value => ({ value, title: value }));
+  const field = (key: keyof Filters, title: string, options: { value: string; title: string }[]) =>
+    <div className="field"><label htmlFor={`hydrotest-filter-${key}`}>{title}</label>
+      <select id={`hydrotest-filter-${key}`} value={draft[key]} onChange={event => setDraft({ ...draft,
+        ...(key === 'project' ? { iso: '' } : {}), ...(['project','iso'].includes(key) ? { spool: '', pressure: '' } : {}), [key]: event.target.value })}>
+        <option value="">All</option>{options.map(option => <option key={option.value} value={option.value}>{option.title}</option>)}
+      </select></div>;
+  return <Modal title="Filter" onClose={onClose}><form onSubmit={event => { event.preventDefault(); onApply(draft); }}>
     <div className="modal-body form-grid">
-      <div className="field"><label htmlFor="hydrotest-filter-system">Test system</label><select id="hydrotest-filter-system" value={system} onChange={event => setSystem(event.target.value)}><option value="">All</option>{activeRows(rows, 'test_systems').map(row => <option key={row.id} value={row.id}>{text(row.name)}</option>)}</select></div>
-      <div className="field"><label htmlFor="hydrotest-filter-project">Project</label><select id="hydrotest-filter-project" value={project} onChange={event => setProject(event.target.value)}><option value="">All</option>{activeRows(rows, 'projects').map(row => <option key={row.id} value={row.id}>{label('projects', row.id)}</option>)}</select></div>
+      {field('project', 'Sub-project', activeRows(rows, 'projects').map(row => ({ value: row.id, title: label('projects', row.id) })).sort((a,b) => natural(a.title,b.title)))}
+      {field('iso', 'Isometric', isos.map(row => ({ value: row.id, title: text(row.isoNo) })))}
+      {field('spool', 'Spool', unique(activeRows(rows, 'spools').filter(row => ids.has(text(row.isoId))).map(row => text(row.name))))}
+      {field('pressure', 'Test pressure', unique(selected.map(row => text(row.testPressure))))}
+      {field('testSystem', 'Test system', [{ value: 'unassigned', title: 'No test system' }, ...activeRows(rows, 'test_systems').sort(byName).map(row => ({ value: row.id, title: text(row.name) }))])}
     </div>
     <div className="modal-footer"><button type="button" className="btn" onClick={onClose}>Cancel</button><button className="btn primary">Go</button></div>
   </form></Modal>;
@@ -162,14 +184,29 @@ function ActionModal({ title, subtitle, submit, busy, error, onSubmit, onClose, 
 }
 
 function MoveDialog({ spoolIds, onClose }: { spoolIds: string[]; onClose: () => void }) {
-  const { rows, refresh, notify } = useWorkspace(); const [systemId, setSystemId] = useState(''); const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const { rows, refresh, notify } = useWorkspace(); const [systemId, setSystemId] = useState('');
+  const [search, setSearch] = useState('');
+  const matching = activeRows(rows, 'test_systems').filter(row => text(row.name).toLowerCase().includes(search.trim().toLowerCase())).sort(byName);
+   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   async function submit() {
+    if (!systemId) return;
     setBusy(true); setError('');
-    try { await post('/actions/hydrotest-move', { spoolIds, testSystemId: systemId }); await refresh(); notify(systemId ? 'Spools moved to the test system.' : 'Spools taken off their test system.'); onClose(); }
+    const testSystemId = systemId === 'unassigned' ? '' : systemId;
+    try { await post('/actions/hydrotest-move', { spoolIds, testSystemId }); await refresh(); notify(testSystemId ? 'Spools moved to the test system.' : 'Spools taken off their test system.'); onClose(); }
     catch (problem) { setError((problem as Error).message); } finally { setBusy(false); }
   }
   return <ActionModal title="Move to test system" subtitle={`${spoolIds.length} spool${spoolIds.length === 1 ? '' : 's'} checked`} submit="Confirm" busy={busy} error={error} onSubmit={() => void submit()} onClose={onClose}>
-    <div className="field"><label htmlFor="hydrotest-move-system">Test system</label><select id="hydrotest-move-system" value={systemId} onChange={event => setSystemId(event.target.value)}><option value="">{NO_TEST_SYSTEM}</option>{activeRows(rows, 'test_systems').map(row => <option key={row.id} value={row.id}>{text(row.name)}</option>)}</select><small className="field-hint">"{NO_TEST_SYSTEM}" takes the spools off their test system.</small></div>
+    <div className="field"><label htmlFor="system-search">Search test systems</label>
+      <input id="system-search" autoFocus type="search" placeholder="Type part of a name, e.g. 14" value={search}
+        onChange={event => { setSearch(event.target.value); setSystemId(''); }}
+        onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (matching.length === 1) setSystemId(matching[0].id); } }}/>
+      <label htmlFor="hydrotest-move-system">Test system</label>
+      <select style={{ height: 'auto' }} size={Math.min(8, Math.max(3, matching.length + 1))} required id="hydrotest-move-system" value={systemId} onChange={event => setSystemId(event.target.value)}>
+        <option value="" disabled>{matching.length || !search.trim() ? 'Choose a test system' : 'No matching systems'}</option>
+        {!search.trim() && <option value="unassigned">{NO_TEST_SYSTEM} Remove from test system</option>}
+        {matching.map(row => <option key={row.id} value={row.id}>{text(row.name)}</option>)}
+      </select>
+    </div>
   </ActionModal>;
 }
 
