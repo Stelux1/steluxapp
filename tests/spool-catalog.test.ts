@@ -62,25 +62,25 @@ test('w1-left-13: Duplicate Project site offers Spools after Welders (the refere
 
 // ---------------------------------------------------------------------------------------------------- pure rules
 
-test('weld-iso-welds-037: the Spool list = catalog names enabled on the main project minus names used on another isometric of the project', () => {
+test('weld-iso-welds-037: the Spool list = catalog names enabled on the main project independently on every drawing', () => {
   const catalog = [row('n1', { name: 'Spool J' }), row('n2', { name: 'SP14' }), row('n3', { name: 'SP01' }), row('n4', { name: 'SP22' }), row('n5', { name: 'SP22' }), row('n6', { name: 'Old', _archived: true })];
   const rows = { catalog_sites: [link('n2', 'site-b', false), link('n1', 'site-b', false)] };
   const on = (siteId: string) => (entry: Row) => enabledOnSite(SPOOL_NAMES, entry, siteId, rows);
   // Project P: iso A uses Spool J, iso B uses SP01 and its own legacy spool "B-OWN"; project Q (other) uses SP14.
   const spools = [row('s1', { isoId: 'A', name: 'Spool J' }), row('s2', { isoId: 'B', name: 'SP01' }), row('s3', { isoId: 'B', name: 'B-OWN' }), row('s4', { isoId: 'A', name: 'SP22', _archived: true })];
   const names = (siteId: string, isoId: string, list = spools) => spoolOptionsForIso(catalog, on(siteId), list, isoId).map(option => option.name);
-  assert.deepEqual(names('site-a', 'A'), ['SP14', 'SP22', 'Spool J'], 'iso A: SP01 is used on iso B of the project; one SP22 for the duplicates; names in name order (A, B, C ... SP10 before SP2); archived names and spools do not count');
-  assert.deepEqual(names('site-a', 'B'), ['B-OWN', 'SP01', 'SP14', 'SP22'], 'iso B: Spool J is used on iso A; its own spools stay offered, catalog or not');
-  assert.deepEqual(names('site-a', 'C'), ['SP14', 'SP22'], 'a new isometric of the project');
+  assert.deepEqual(names('site-a', 'A'), ['SP01', 'SP14', 'SP22', 'Spool J'], 'iso A: SP01 is used on iso B of the project; one SP22 for the duplicates; names in name order (A, B, C ... SP10 before SP2); archived names and spools do not count');
+  assert.deepEqual(names('site-a', 'B'), ['B-OWN', 'SP01', 'SP14', 'SP22', 'Spool J'], 'iso B: Spool J is used on iso A; its own spools stay offered, catalog or not');
+  assert.deepEqual(names('site-a', 'C'), ['SP01', 'SP14', 'SP22', 'Spool J'], 'a new isometric of the project');
   assert.deepEqual(names('site-a', 'Q1', []), ['SP01', 'SP14', 'SP22', 'Spool J'], 'an isometric of another project: every enabled name');
   assert.deepEqual(names('site-b', 'Q1', []), ['SP01', 'SP22'], 'a name switched off on site B is not offered there');
-  assert.deepEqual(names('site-b', 'A'), ['SP22', 'Spool J'], 'a name used on this isometric stays offered even when switched off');
+  assert.deepEqual(names('site-b', 'A'), ['SP01', 'SP22', 'Spool J'], 'a name used on this isometric stays offered even when switched off');
   assert.deepEqual(spoolOptionsForIso(catalog, on('site-a'), spools, 'B').find(option => option.name === 'SP01'), { name: 'SP01', spoolId: 's2' }, 'the isometric\'s own spool record');
   const mixed = [row('p2', { name: 'SP2' }), row('p10', { name: 'SP10' }), row('a', { name: 'A' })];
   assert.deepEqual(spoolOptionsForIso(mixed, () => true, [], 'C').map(option => option.name), ['A', 'SP10', 'SP2']);
   // The refusals behind the list (server side).
   assert.equal(spoolChoiceError('SP14', catalog, on('site-a'), spools, 'A'), '');
-  assert.equal(spoolChoiceError('SP01', catalog, on('site-a'), spools, 'A'), SPOOL_CHOICE_MESSAGES.usedElsewhere);
+  assert.equal(spoolChoiceError('SP01', catalog, on('site-a'), spools, 'A'), '');
   assert.equal(spoolChoiceError('SP14', catalog, on('site-b'), [], 'Q1'), SPOOL_CHOICE_MESSAGES.notEnabled);
   assert.equal(spoolChoiceError('Unknown', catalog, on('site-a'), spools, 'A'), SPOOL_CHOICE_MESSAGES.notEnabled);
   assert.equal(spoolChoiceError(7, catalog, on('site-a'), spools, 'A'), SPOOL_CHOICE_MESSAGES.text);
@@ -101,7 +101,7 @@ const unchanged = (before: ReturnType<typeof raw>, after: ReturnType<typeof raw>
   for (const [key, rows] of before) for (const [id, stored] of rows) assert.equal(after.get(key)!.get(id), stored, `${key} ${id} stays as stored`);
 };
 
-test('saving a weld with a new catalog name creates the isometric spool once; a second weld reuses it; another isometric of the project is refused', t => {
+test('saving a weld with a new catalog name creates the isometric spool once; a second weld reuses it; another isometric gets its own spool', t => {
   const store = new Store(':memory:'); seed(store); t.after(() => store.close());
   const before = raw(store);
   const spools = () => store.list('spools').length;
@@ -114,9 +114,10 @@ test('saving a weld with a new catalog name creates the isometric spool once; a 
   assert.deepEqual([spool.name, spool.isoId], ['SP-010', 'iso-1']);
   const second = save({ isoId: 'iso-1', weldNo: 'S902', spoolName: 'SP-010' }).record!;
   assert.equal(second.spoolId, spool.id, 'a second weld reuses it'); assert.equal(spools(), count + 1);
-  // The name is now used on iso-1: refused on iso-2 of the same project (nothing created), allowed on a project of the other site.
-  assert.throws(() => save({ isoId: 'iso-2', weldNo: 'S903', spoolName: 'SP-010' }), (error: { status?: number; message?: string; fields?: Record<string, string> }) => error.status === 422 && error.message === SPOOL_CHOICE_MESSAGES.usedElsewhere && Boolean(error.fields?.spoolId));
-  assert.equal(store.list('welds').some(weld => weld.weldNo === 'S903'), false); assert.equal(spools(), count + 1);
+  const other = save({ isoId: 'iso-2', weldNo: 'S903', spoolName: 'SP-010' }).record!;
+  assert.notEqual(other.spoolId, spool.id);
+  assert.equal(store.get('spools', other.spoolId).isoId, 'iso-2');
+  assert.equal(spools(), count + 2);
   const river = save({ isoId: 'iso-4', weldNo: 'S904', spoolName: 'SP-010' }).record!;
   assert.equal(store.get('spools', river.spoolId).isoId, 'iso-4');
   // An existing spool of the isometric is picked by its name (SP-001 of iso-1); a name switched off on North is refused there.

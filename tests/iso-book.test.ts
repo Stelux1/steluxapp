@@ -165,7 +165,7 @@ test('Weld Label: one label per weld with weld number, ISO number, spool, main p
   assert.equal((await f.book(f.admin, { isoIds: [empty.id], parts: ['weld-labels'] })).status, 422);
 });
 
-test('the merged book: no cover (Task sheet left the book); parts in order; footer numbering; unreadable files are listed', async t => {
+test('the merged book: cover with selected contents; parts in order; footer numbering; unreadable files are listed', async t => {
   const f = await fixture(t);
   const iso = f.store.get('isometrics', 'iso-1');
   const ok = async (response: Response) => assert.equal(response.status, 201, await response.clone().text());
@@ -194,9 +194,8 @@ test('the merged book: no cover (Task sheet left the book); parts in order; foot
   if (process.env.ISO_BOOK_DUMP) writeFileSync(process.env.ISO_BOOK_DUMP, bytes);
   const { pages, all } = await texts(response);
   assert.equal(String(pages.length), response.headers.get('x-iso-book-pages'));
-  // No cover: the book starts with its first part (the ITP document of the current revision).
-  assert.ok(!pages[0].text.includes('Task sheet') && !pages[0].text.includes('Contents'));
-  assert.ok(pages[0].text.includes('ITPDOC-1'));
+  assert.ok(pages[0].text.includes('ISO Book') && pages[0].text.includes('Table of contents'));
+  assert.ok(pages[1].text.includes('ITPDOC-1'));
   // Order of the uploaded parts: ITP documents (current revision, then the custom "ITP" attachment is "before"), isometric, ... after-isometric attachment.
   const at = (marker: string) => { const index = pageOf(pages, marker); assert.ok(index > 0, `${marker} is in the book`); return index; };
   assert.ok(at('FRONT-1') < at('DRAWING-1'), 'custom attachment "before" the isometric');
@@ -210,7 +209,7 @@ test('the merged book: no cover (Task sheet left the book); parts in order; foot
   const total = pages.length;
   const label = pages.findIndex(page => page.text.includes('Main project'));
   assert.ok(label > at('DRAWING-1') && pages[label].text.includes(`ISO book page ${label + 1}/${total}`), 'Weld Label page number inside the book');
-  assert.ok(!pages[0].text.some(line => line.startsWith('ISO book page')), 'an uploaded first page stays untouched');
+  assert.ok(!pages[1].text.some(line => line.startsWith('ISO book page')), 'an uploaded first page stays untouched');
   assert.ok(!pages[at('DRAWING-1')].text.some(line => line.startsWith('ISO book page')));
   // The image is placed on a page of its own; unreadable files are listed with their names and reasons.
   const last = pages.at(-1)!.text;

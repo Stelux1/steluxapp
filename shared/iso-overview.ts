@@ -149,18 +149,18 @@ export function qaBadges(counts: QaCounts | null | undefined): QaBadge[] {
 export const statusText = (total: number | null | undefined) => typeof total === 'number' && Number.isFinite(total) ? `${(Math.round(total * 10) / 10).toFixed(1)}%` : '—';
 
 export type StartedKey = 'm' | 'e' | 'w';
-export interface StartedFlag { key: StartedKey; letter: 'M' | 'E' | 'W'; on: boolean; title: string }
-/** The M / E / W links of the Started column with their tooltips (the reference's own wording, including "has not calculations"). */
+export interface StartedFlag { key: StartedKey; letter: 'M' | 'F' | 'W'; on: boolean; title: string }
+/** The M / F / W links of the Started column with their tooltips. */
 export function startedFlags(flags: { m: boolean | null; e: boolean | null; w: boolean | null } | null | undefined, estimates = true): StartedFlag[] {
   const on = (value: boolean | null | undefined) => value === true;
   const list: StartedFlag[] = [
     { key: 'm', letter: 'M', on: on(flags?.m), title: on(flags?.m) ? 'ISO has been started' : 'ISO has not been started' },
-    { key: 'e', letter: 'E', on: on(flags?.e), title: on(flags?.e) ? 'ISO has calculations' : 'ISO has not calculations' },
+    { key: 'e', letter: 'F', on: on(flags?.e), title: on(flags?.e) ? 'Finance & calculations — ISO has calculations' : 'Finance & calculations — no calculations' },
     { key: 'w', letter: 'W', on: on(flags?.w), title: on(flags?.w) ? 'ISO has welds' : 'ISO has no welds' },
   ];
   return estimates ? list : list.filter(flag => flag.key !== 'e');
 }
-/** Sort value of the Started column: how many of M / E / W are on, then which (M counts least, W most), so isometrics nothing has started on come first. */
+/** Sort value of the Started column: how many of M / F / W are on, then which (M counts least, W most), so isometrics nothing has started on come first. */
 export const startedRank = (flags: { m: boolean | null; e: boolean | null; w: boolean | null } | null | undefined) => (flags?.m === true ? 1 : 0) + (flags?.e === true ? 2 : 0) + (flags?.w === true ? 4 : 0);
 /** The priority as the overview shows it: the number of Prio n, 0 for none. */
 export const priorityNumber = (value: unknown) => { const match = /^Prio (\d+)$/.exec(priorityLabel(value)); return match ? Number(match[1]) : 0; };

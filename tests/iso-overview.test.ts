@@ -66,9 +66,9 @@ test('QA badges count the open VI / NDT / PWHT examinations of an isometric; "ok
 
 test('Status shows one decimal, Started links carry the reference tooltips, Priority is its number', () => {
   assert.deepEqual([statusText(0), statusText(72.66), statusText(100), statusText(null), statusText(undefined)], ['0.0%', '72.7%', '100.0%', '—', '—']);
-  assert.deepEqual(startedFlags({ m: true, e: false, w: true }).map(flag => [flag.letter, flag.title]), [['M', 'ISO has been started'], ['E', 'ISO has not calculations'], ['W', 'ISO has welds']]);
-  assert.deepEqual(startedFlags({ m: false, e: true, w: false }).map(flag => flag.title), ['ISO has not been started', 'ISO has calculations', 'ISO has no welds']);
-  assert.deepEqual(startedFlags({ m: true, e: null, w: null }, false).map(flag => flag.letter), ['M', 'W']);     // no calculations delivered: no E
+  assert.deepEqual(startedFlags({ m: true, e: false, w: true }).map(flag => [flag.letter, flag.title]), [['M', 'ISO has been started'], ['F', 'Finance & calculations — no calculations'], ['W', 'ISO has welds']]);
+  assert.deepEqual(startedFlags({ m: false, e: true, w: false }).map(flag => flag.title), ['ISO has not been started', 'Finance & calculations — ISO has calculations', 'ISO has no welds']);
+  assert.deepEqual(startedFlags({ m: true, e: null, w: null }, false).map(flag => flag.letter), ['M', 'W']);     // no calculations delivered: no F
   assert.deepEqual([startedRank(null), startedRank({ m: true, e: false, w: false }), startedRank({ m: true, e: true, w: true })], [0, 1, 7]);
   assert.deepEqual(['Prio 1', 'Prio 5', 'No priority', '', 'Critical', 'Low'].map(priorityNumber), [1, 5, 0, 0, 1, 4]);
   assert.deepEqual([cellText('A11011'), cellText(''), cellText(undefined)], ['A11011', '-', '-']);

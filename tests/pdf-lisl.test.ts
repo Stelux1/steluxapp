@@ -67,8 +67,8 @@ test('LISL Report: golden structure of the A4 document, company block, weld rows
   assert.equal(first.pages.length, 1);
   assert.deepEqual([first.pages[0].width, first.pages[0].height], [595, 842]);
   const text = first.pages[0].text;
-  for (const weld of welds) assert.ok(text.includes(String(weld.weldNo)), String(weld.weldNo));
-  for (const label of ['ISO STX-CW-001 - LISL Report', 'Client', 'Intern prj. no.', 'Extern prj. no.', 'Project description', 'Iso number', 'ITP No', 'Asset tag', 'NoBo Reg. no.', 'PED Cat.-Mod', 'X Ray %', 'Piping class', 'Test system', 'WN', 'Type', 'Ind. no.', 'Pos /', 'Dia./', 'WT', 'Sch.', 'Chg.No.', 'WPS', 'Welder', 'Date', 'NDT', 'Rp/Nr.', 'PWHT', 'Rp/Nr.', 'Acceptance / examine prefabrication', 'Acceptance / examine assembly', 'NoBo', 'Date:'])
+  for (const weld of welds) assert.ok(text.some(v => v === String(weld.weldNo) || v.endsWith(' ' + weld.weldNo)), String(weld.weldNo));
+  for (const label of ['ISO STX-CW-001 - LISL Report', 'Client', 'Intern prj. no.', 'Extern prj. no.', 'Project description', 'Iso number', 'ITP No', 'Asset tag', 'NoBo Reg. no.', 'PED Cat.-Mod', 'X Ray %', 'Piping class', 'Test system', 'WN', 'Type', 'Ind. no.', 'Pos /', 'Dia./', 'WT', 'Sch.', 'Chg.No.', 'WPS', 'Welder', 'Date', 'NDT', 'Rp/Nr.', 'PWHT', 'Rp/Nr.', 'Acceptance', 'NoBo', 'Date:'])
     assert.ok(text.includes(label), label);
   assert.ok(text.includes('STX-2401') && text.includes('STX-CW-001 Rev. 2'), 'project number and revision');
   assert.ok(text.some(line => /^\d\d\.\d\d\.\d{4} \d\d:\d\d$/.test(line)) && text.includes('1/1'), 'footer');
@@ -111,7 +111,7 @@ test('LISL Report (A3) is landscape with attest number and NDT PRE columns; the 
   assert.equal(blankDocument.pages.length, 1);
   const page = blankDocument.pages[0];
   assert.deepEqual([page.width, page.height], [842, 595]);
-  for (const label of ['Iso number', 'Chg.No.', 'Acceptance / examine assembly']) assert.ok(page.text.includes(label), label);
+  for (const label of ['Iso number', 'Chg.No.', 'Acceptance']) assert.ok(page.text.includes(label), label);
   for (const weld of f.store.list('welds').filter(row => row.isoId === 'iso-1')) assert.ok(!page.text.includes(String(weld.weldNo)), 'no weld rows on the blank template');
 });
 
@@ -126,7 +126,7 @@ test('a long weld list continues on further pages with the header blocks and the
   });
   const numbers = document.pages.flatMap(page => page.text.filter(line => /^X\d{3}$/.test(line)));
   assert.equal(numbers.length, 60); assert.equal(new Set(numbers).size, 60);
-  assert.ok(document.pages.at(-1)!.text.includes('Acceptance / examine assembly'));
+  assert.ok(document.pages.at(-1)!.text.includes('Acceptance'));
 });
 
 test('signature on each page: the current user\'s short signature image is placed when saved, nothing when not', async t => {

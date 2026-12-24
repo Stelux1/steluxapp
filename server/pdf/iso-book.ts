@@ -12,8 +12,8 @@ import type { Row } from '../../shared/types.ts';
 /**
  * ISO Book assembly (pdf-lib): generated parts come from their registry builders, uploaded PDFs are appended page by
  * page, uploaded PNG / JPEG images get one page each, everything else (and every damaged or encrypted PDF) is listed
- * on the "Files not included" page. A cover with the table of contents can come first (the routes ask for none since
- * Task sheet left the book, client change list 22.11.2026); the generated pages carry the book's page number in the footer.
+ * on the "Files not included" page. A cover with the selected parts and their page numbers comes first;
+ * the generated pages carry the book's page number in the footer.
  */
 export interface BookEnvironment extends BookContext {
   now: Date;
@@ -151,7 +151,7 @@ export async function collectChunks(environment: BookEnvironment, plans: PartPla
 
 export interface CoverModel {
   project?: Row; client: string;
-  isometrics: { isoNo: string; revision: string; drawingNo: string }[];
+  isometrics: { isoNo: string; revision: string; drawingNo: string; itp?: string; asset?: string; piping?: string; noBo?: string; pwht?: string }[];
   /** The one isometric of a single book. */
   single: boolean; preparedBy: string; now: Date;
 }
@@ -161,19 +161,22 @@ const PORTRAIT = { size: 'A4', orientation: 'portrait', margins: { left: 28, rig
 
 async function renderCover(cover: CoverModel, toc: TocRow[]) {
   const first = cover.isometrics[0];
-  const title = 'Task sheet';
+  const title = 'ISO Book';
   return renderDocument({
-    page: PORTRAIT, title: cover.single ? `ISO ${first?.isoNo ?? ''} - ISO Book` : 'ISO Book', generatedAt: cover.now,
+    page: { ...PORTRAIT, omitPageNumber: true }, title: cover.single ? `ISO ${first?.isoNo ?? ''} - ISO Book` : 'ISO Book', generatedAt: cover.now,
     layout() {
       const project = [cover.project?.internnumber, cover.project?.description].filter(Boolean).join(' - ');
       const facts = cover.single
-        ? [{ label: 'Project', value: project }, { label: 'Client', value: cover.client }, { label: 'Iso number', value: first?.isoNo }, { label: 'Revision', value: first?.revision }, { label: 'Drawing number', value: first?.drawingNo }, { label: 'Date', value: printDate(cover.now.toISOString().slice(0, 10)) }, { label: 'Prepared by', value: cover.preparedBy }]
+        ? [{ label: 'Project', value: project }, { label: 'Client', value: cover.client }, { label: 'Iso number', value: first?.isoNo }, { label: 'Revision', value: first?.revision }, { label: 'Drawing number', value: first?.drawingNo },
+           { label: 'ITP No.', value: first?.itp }, { label: 'Asset tag', value: first?.asset },
+           { label: 'Piping class', value: first?.piping }, { label: 'NoBo', value: first?.noBo }, { label: 'PWHT', value: first?.pwht }, { label: 'Date', value: printDate(cover.now.toISOString().slice(0, 10)) }, { label: 'Prepared by', value: cover.preparedBy }]
         : [{ label: 'Project', value: project }, { label: 'Client', value: cover.client }, { label: 'Isometrics', value: cover.isometrics.length }, { label: 'Date', value: printDate(cover.now.toISOString().slice(0, 10)) }, { label: 'Prepared by', value: cover.preparedBy }];
       const list: Block = cover.single ? spacer(0) : textBlock(cover.isometrics.map(item => `${item.isoNo} (Rev. ${item.revision})`).join(', '), { size: 7.5, maxLines: 8 });
       const header = stack([
-        columns([{ block: textBlock(title, { size: 18, font: 'bold' }), width: { fill: 1 } }, { block: textBlock('ISO Book', { size: 11, align: 'right' }), width: 120 }]), spacer(8),
+        columns([{ block: textBlock(title, { size: 18, font: 'bold' }), width: { fill: 1 } }, { block: textBlock(cover.single ? 'Rev. ' + first.revision : 'Combined', { size: 11, align: 'right' }), width: 120 }]), spacer(8),
+        ...(cover.single ? [textBlock(first.isoNo, { size: 14, font: 'bold' }), spacer(10)] : []),
         box(labelValueGrid(facts, { columns: 1, size: 8.5, labelShare: 0.25 }), { fill: GREY_FILL, stroke: GREY_LINE, padding: 6 }), spacer(4), list, spacer(10),
-        textBlock('Contents', { size: 11, font: 'bold' }), spacer(4),
+        textBlock('Table of contents', { size: 11, font: 'bold' }), spacer(4),
       ]);
       const wide = !cover.single;
       const table: TableSpec = {
@@ -224,7 +227,7 @@ export async function appendBook(out: PDFDocument, font: PDFFont, input: BookInp
     let coverPages = 1;
     for (let attempt = 0; attempt < 4; attempt++) {
       const rendered = await renderCover(cover, tocOf(coverPages));
-      coverDocument = await loadGenerated('Task sheet', rendered.bytes);
+      coverDocument = await loadGenerated('ISO Book', rendered.bytes);
       if (coverDocument.pages === coverPages) break;
       coverPages = coverDocument.pages;
     }

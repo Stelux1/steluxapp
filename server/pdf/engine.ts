@@ -11,7 +11,7 @@ import { pdfText, truncateText, wrapText } from './text.ts';
 
 export const PAGE_SIZES = { A4: [595.28, 841.89], A3: [841.89, 1190.55] } as const;
 export interface Margins { top: number; right: number; bottom: number; left: number }
-export interface PageSetup { size: keyof typeof PAGE_SIZES; orientation: 'portrait' | 'landscape'; margins?: Partial<Margins> }
+export interface PageSetup { size: keyof typeof PAGE_SIZES; orientation: 'portrait' | 'landscape'; margins?: Partial<Margins>; omitPageNumber?: boolean }
 export const DEFAULT_MARGINS: Margins = { top: 28, right: 28, bottom: 28, left: 28 };
 /** Height reserved under the content for the footer line. */
 export const FOOTER_HEIGHT = 16;
@@ -190,6 +190,8 @@ export const qrBlock = (data: string, size: number): Block => ({ height: () => s
 export type Cell = string | number | null | undefined | (string | number | null | undefined)[];
 export interface TableColumn { header: string | string[]; /** Relative width. */ width: number; align?: 'left' | 'right' | 'center' }
 export interface TableSpec {
+  /** Two material sides on the left, one joint centered on their boundary on the right. */
+  pairs?: { split: number; sideLines: number[]; connected: boolean[] };
   columns: TableColumn[];
   rows: Cell[][];
   size?: number; headerSize?: number; padding?: number;
@@ -292,6 +294,56 @@ export class PdfBuilder {
       this.cursor += headerHeight;
       model.tableHeaders++;
     };
+    if (spec.pairs && spec.rows.length) {
+      const { split, sideLines, connected } = spec.pairs;
+      const lh = lineHeight(layout.size);
+      const jointX = x + layout.widths.slice(0, split).reduce((sum, width) => sum + width, 0);
+      const rule = { width: 0.45, color: spec.rowLine ?? GREY_LINE };
+      let previous = 0;
+      spec.rows.forEach((row, index) => {
+        const { cells } = this.rowLines(spec, layout, row);
+        const depth = sideLines[index];
+        const slot = Math.max(depth, ...cells.slice(split).map(lines => lines.length)) * lh + 2 * layout.pad;
+        let share = connected[index] && previous >= slot;
+        if (!index || this.remaining < (share ? slot : 2 * slot)) {
+          if (index) this.current().canvas.line(jointX, this.cursor, x + this.contentWidth, this.cursor, rule);
+          if (index || this.remaining < headerHeight + 2 * slot) this.startPage();
+          drawHeader();
+          share = false; // repeat the shared side after a page break
+        }
+        const {canvas, model} = this.current(), top = this.cursor, before = model.texts.length;
+        const joint = top + (share ? 0 : slot), bottom = joint + slot;
+        const start = joint - (share ? previous : slot) / 2, end = joint + slot / 2;
+        let left = x;
+        cells.forEach((lines, i) => {
+          const width = layout.widths[i], align = spec.columns[i].align;
+          const write = (content: string[], center: number) => {
+            const at = left + (align === 'right' ? width - layout.pad : align === 'center' ? width / 2 : layout.pad);
+            let used = content.length;
+            while (used && !content[used - 1]) used--;
+            content.slice(0, used).forEach((line, n) => canvas.text(line, at, center + (n - used / 2) * lh, {size:layout.size, align}));
+          };
+          canvas.line(left, top, left, bottom, rule);
+          if (i < split) {
+            if (!share) write(lines.slice(0, depth), joint - slot / 2);
+            write(lines.slice(depth), joint + slot / 2);
+          } else write(lines, joint);
+          left += width;
+        });
+        canvas.line(left, top, left, bottom, rule);
+        if (!share) {
+          canvas.line(x, joint, jointX, joint, rule);
+          canvas.line(jointX, start, left, start, rule);
+        }
+        canvas.line(x, bottom, jointX, bottom, rule);
+        canvas.line(jointX, end, left, end, rule);
+        model.rows.push({table, index, top, bottom, texts: model.texts.length - before});
+        this.cursor = bottom;
+        previous = slot;
+        if (index === spec.rows.length - 1 || !connected[index + 1]) canvas.line(jointX, bottom, left, bottom, rule);
+      });
+      return;
+    }
     const firstRowHeight = spec.rows.length ? this.rowLines(spec, layout, spec.rows[0]).count * lineHeight(layout.size) + 2 * layout.pad : 0;
     if (this.remaining < headerHeight + firstRowHeight) this.startPage();
     drawHeader();
@@ -321,7 +373,7 @@ export class PdfBuilder {
       if (this.footerBlock) this.footerBlock.draw(canvas, this.margins.left, y - 3 - 4 - this.footerBlock.height(this.contentWidth, this.metrics), this.contentWidth);
       canvas.line(this.margins.left, y - 3, this.width - this.margins.right, y - 3, { width: 0.4, color: GREY_LINE });
       canvas.text(this.footerLeft, this.margins.left, y, { size: 7, color: 0.3 });
-      canvas.text(`${i + 1}/${total}`, this.width - this.margins.right, y, { size: 7, color: 0.3, align: 'right' });
+      if (!this.setup.omitPageNumber) canvas.text(`${i + 1}/${total}`, this.width - this.margins.right, y, { size: 7, color: 0.3, align: 'right' });
     });
     return this.doc.save({ useObjectStreams: false });
   }

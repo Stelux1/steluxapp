@@ -1,7 +1,7 @@
 import { basicType } from '../../shared/weld-standards.ts';
 import { lislReportHeader, signatureLine } from './lisl.ts';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { columns as pdfColumns, GREY_LINE, PdfBuilder, WHITE, lineHeight, spacer, stack, textBlock, type Block, type Canvas, type EmbeddedImage, type FontName, type Layout, type PageSetup, type TableSpec } from './engine.ts';
+import { GREY_LINE, PdfBuilder, WHITE, lineHeight, spacer, stack, textBlock, type Block, type Canvas, type EmbeddedImage, type FontName, type Layout, type PageSetup, type TableSpec } from './engine.ts';
 import { generationStamp } from './document.ts';
 import { pdfText, wrapText } from './text.ts';
 import { companyForDocuments, type CompanyForDocuments } from './company.ts';
@@ -35,7 +35,7 @@ export function textMeasure(): Promise<Measure> {
 
 // ----- data model ------------------------------------------------------------------------------------------------------
 /** One material side of a weld. */
-export interface OwnerSide { schedule: string; attest: string; index: string; charge: string; item: string; dn: string; wt: string; type: string; coating: string; /** Insertion length of the side (weld entry). */ installed: string; description: string; pos: string }
+export interface OwnerSide { source?: string; schedule: string; attest: string; index: string; charge: string; item: string; dn: string; wt: string; type: string; coating: string; /** Insertion length of the side (weld entry). */ installed: string; description: string; pos: string }
 export interface OwnerWire { name: string; mm: string }
 export interface OwnerWeld {
   weldNo: string; typeName: string; location: string; joint: string;
@@ -82,6 +82,7 @@ export function ownerModel(rows: Record<string, Row[]>, isoId: string, type: Lis
       const certificate = find('certifications', weld[`certificate${i}Id`]), material = find('materials', weld[`material${i}Id`] || certificate?.materialId);
       const present = Boolean(certificate || material);
       return {
+        source: [material?.id, certificate?.id].join('/'),
         schedule: values[`Schedule ${i}`] ?? '', attest: entry.attest[i - 1],
         index: values[`Index No ${i}`] ?? '', charge: values[`Charge No ${i}`] ?? '', item: text(material?.materialNo), dn: dnOfInch(certificate?.diameter || material?.dia),
         wt: values[`Wall thickness ${i}`] ?? '', type: present ? [text(find('material_types', certificate?.materialTypeId || material?.typeId)?.name), text(base.iso.material)].filter(Boolean).join(' ') : '',
@@ -144,15 +145,26 @@ export function wrapCell(value: string, measure: (text: string) => number, width
  * The engine table of the forms. Every weld is `max(lines of side 1) + max(lines of side 2)` lines tall (at least two):
  * the two sides stay aligned across the material columns even when one wraps, and the weld cells start at the top.
  */
-export function ownerTable(columns: OwnerColumn[], welds: OwnerWeld[], record: boolean, contentWidth: number, size: number, measure: Measure, pad = 1.5): TableSpec {
+export function ownerTable(columns: OwnerColumn[], welds: OwnerWeld[], record: boolean, contentWidth: number, size: number, measure: Measure, pad = 1.5, stagger = false): TableSpec {
   const widths = widthsOf(columns.map(column => column.weight), contentWidth);
   const fit = (value: string, index: number) => wrapCell(pdfText(value), text => measure(text, 'regular', size), widths[index] - 2 * pad, MAX_CELL_LINES);
+  const sideLines: number[] = [];
   const rows = welds.map(weld => {
     const lines = columns.map((column, i) => { const value = column.cell(weld, record); return column.side ? [fit(value[0], i), fit(value[1], i)] : [fit(String(value), i)]; });
     const first = Math.max(1, ...columns.map((column, i) => column.side ? lines[i][0].length : 0)), second = Math.max(1, ...columns.map((column, i) => column.side ? lines[i][1].length : 0));
+    if (stagger) {
+      const depth = Math.max(first, second);
+      sideLines.push(depth);
+      return columns.map((column, i) => column.side ? [...padTo(lines[i][0], depth), ...padTo(lines[i][1], depth)] : lines[i][0]);
+    }
     return columns.map((column, i) => column.side ? [...padTo(lines[i][0], first), ...padTo(lines[i][1], second)] : lines[i][0]);
   });
-  return { columns: columns.map(column => ({ header: column.header, width: column.weight, align: column.align })), rows, size, headerSize: size, padding: pad, fit: 'truncate', minLines: 2 };
+  const pairs = stagger ? {
+    split: columns.findIndex(column => !column.side), sideLines,
+    // Reuse only an identical adjoining side, including its source material and certificate.
+    connected: welds.map((weld, i) => i > 0 && JSON.stringify(welds[i - 1].sides[1]) === JSON.stringify(weld.sides[0])),
+  } : undefined;
+  return { pairs, columns: columns.map(column => ({ header: column.header, width: column.weight, align: column.align })), rows, size, headerSize: size, padding: pad, fit: 'truncate', minLines: 2 };
 }
 
 /** Black header bands above the table's header row: each span is a label over several columns. */
@@ -303,7 +315,7 @@ export function wpsTable(headers: string[], rows: string[][], weights: number[])
 // ----- the renderer ---------------------------------------------------------------------------------------------------------
 export interface OwnerParts {
   /** Above the table on every page (frames); the header bands of the columns are added by the renderer. */
-  header: Block; columns: OwnerColumn[]; bands: Span[][]; size: number;
+  stagger?: boolean; header: Block; columns: OwnerColumn[]; bands: Span[][]; size: number;
   /** After the table, each as a whole. */
   footer?: Block; after: Block[]; wps?: TableSpec;
 }
@@ -321,7 +333,7 @@ export async function renderOwnerDocument(definition: OwnerDocument): Promise<{ 
     pdf.setFooter(generationStamp(definition.generatedAt));
     if (parts.footer) pdf.setFooterBlock(parts.footer);
     pdf.setHeader(stack([parts.header, bandBlock(parts.columns.map(column => column.weight), parts.bands, parts.size)]));
-    pdf.addTable(ownerTable(parts.columns, definition.welds, definition.record, pdf.contentWidth, parts.size, measure));
+    pdf.addTable(ownerTable(parts.columns, definition.welds, definition.record, pdf.contentWidth, parts.size, measure, 1.5, parts.stagger));
     for (const block of parts.after) { pdf.space(8); pdf.add(block); }
     if (parts.wps?.rows.length) { pdf.space(10); pdf.addTable(parts.wps); }
     return { bytes: await pdf.save(), layout: pdf.layout };
@@ -370,7 +382,7 @@ export const wpsRows = (model: OwnerModel, pick: (wps: OwnerModel['wps'][number]
 export function lislGuPdf(input: OwnerFormInput) {
   const { model } = input, texts = ownerFormTexts(model.site, 'gu');
   const right: OwnerColumn[] = [
-    { header: ['Weld No.'], weight: 30, cell: weld => [weld.weldNo, [weld.typeName, weld.joint].filter(Boolean).join('/')].filter(Boolean).join('\n') },
+    { header: ['Weld No.'], weight: 38, align: 'center', cell: weld => [[weld.typeName, weld.joint].filter(Boolean).join('/'), weld.weldNo].filter(Boolean).join(' ') },
     { header: ['Welders'], weight: 32, cell: (weld, record) => recorded(record, weld.welders.filter(Boolean).join(', ')) },
     { header: ['Date'], weight: 36, cell: (weld, record) => recorded(record, weld.date) },
     { header: ['WPS'], weight: 48, cell: (weld, record) => recorded(record, weld.wps) },
@@ -410,12 +422,9 @@ export function lislGuPdf(input: OwnerFormInput) {
         ], 2, { labelWidth: 60 }), width: { fill: 1.5 } },
         { block: labelLines(documentLines(texts), { state, labelWidth: 48 }), width: 200 },
       ], { pad: 5 });
-      const acceptance = pdfColumns(['Acceptance / examine prefabrication', 'Acceptance / examine assembly'].map(title => ({
-        block: stack([textBlock(title, { size: 9, font: 'bold' }), spacer(4), signatureGroups(model, input.company, image, name)]),
-        width: { fill: 1 },
-      })), 14);
+      const acceptance = stack([textBlock('Acceptance', { size: 9, font: 'bold' }), spacer(4), signatureGroups(model, input.company, image, name)]);
       return {
-        header: stack([header, summary, spacer(5)]), columns, size: 5.8,
+        stagger: true, header: stack([header, summary, spacer(5)]), columns, size: 5.8,
         footer: image ? signatureLine(texts.parties[0] || input.company?.company.name || 'Contractor', image, name) : undefined,
         bands: [[MATERIAL_BAND, { label: 'Not Destructive Test', from: first, to: ndtEnd }], ndtMethodBand('gu', first)],
         after: [acceptance],

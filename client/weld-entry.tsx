@@ -137,19 +137,15 @@ function groupWarnings(data: WeldData, certificate1: Row | undefined, certificat
   if (!certificate1 || !certificate2 || !wps) return [];
   return materialGroupWarnings(chargeMaterialGroup(certificate1, data.materialTypes), chargeMaterialGroup(certificate2, data.materialTypes), wps, str(wps.name));
 }
-/**
- * The Spool select of the hosted form (shared/spool-catalog.ts): catalog names enabled on the main project minus names used on
- * another isometric of the project, plus this isometric's own spools. The weld's current spool stays listed.
- */
+/** Each drawing uses the enabled catalog independently. Keep a historical selection on edit. */
 function useSpoolOptions(iso: Row, data: WeldData, keep: string) {
   const { rows, user } = useWorkspace();
   return useMemo(() => {
     if (!user.availability?.features.includes('pilots') || !resourceAvailable(user.availability, SPOOL_NAMES)) return null;
-    const isoIds = new Set((rows.isometrics || []).filter(row => !row._archived && row.projectId === iso.projectId).map(row => row.id)); isoIds.add(iso.id);
     const siteId = str(data.site?.id);
     const catalog = activeRows(rows, SPOOL_NAMES);
     const enabled = new Set(catalog.filter(row => enabledOnSite(SPOOL_NAMES,row,siteId,rows)).map(row => str(row.name)));
-    const options = spoolOptionsForIso(catalog, row => enabled.has(str(row.name)), (rows.spools || []).filter(row => isoIds.has(str(row.isoId))), iso.id)
+    const options = spoolOptionsForIso(catalog, row => enabled.has(str(row.name)), (rows.spools || []).filter(row => row.isoId === iso.id), iso.id)
       .map(option => option.name).filter(name => enabled.has(name));
     return keep && !options.includes(keep) ? [...options, keep].sort(compareSpoolNames) : options;
   }, [rows, user, iso, data.site, keep]);
@@ -275,7 +271,7 @@ export function EditWeldDialog({ iso, weld, onClose }: { iso: Row; weld: Row; on
  * icon had (not locked by a completed phase, not locked by an NDT request for this account); it asks "Are you sure?" first.
  */
 export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }: { iso: Row; weld?: Row; data: WeldData; onClose: () => void; lockedReason?: string; onDeleted?: () => void }) {
-  const { rows, refresh, notify, user, canRun } = useWorkspace();
+  const { rows, refresh, acceptWeld, notify, user, canRun } = useWorkspace();
   const [deleting, setDeleting] = useState(false);
   const mode = weld ? 'edit' : 'add';
   // NDT lock (chat 17.11.2026): with an NDT request only an administrator edits the weld, with a change comment; everyone else sees it read-only.
@@ -381,8 +377,9 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     const payload: Values = { ...changes, isoId: iso.id, ...(target ? { weldId: target.id, expectedVersion: target._version } : {}), ...(!weld && values.tracer ? { tracer: true } : {}), ...(updatePrev && hasPrev && editing ? { updatePrev: true } : {}), ...(updateNext && hasNext && editing ? { updateNext: true } : {}), ...(editing && editReason(note) ? { note: editReason(note) } : {}), ...(diameterCheck.needsRadio && defaultDiameter ? { defaultDiameter } : {}) };
     setBusy(true);
     try {
-      await post('/actions/save-weld', payload);
-      await refresh();
+      const result = await post<{ record?: Row }>('/actions/save-weld', payload);
+      if (weld || !result.record) await refresh();
+      else acceptWeld(result.record);
       const savedNo = str(values.weldNo).trim();
       notify(`Weld ${savedNo} ${editing ? 'updated' : 'added'}.`);
       if (weld) { onClose(); return; }
@@ -438,8 +435,13 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
   const layout = weldFormLayout(mode).map(column => column.filter(item => !['updatePrev', 'updateNext'].includes(item.name) && shown(item.name)));
   const saveBlocked = busy || blocked || reasonMissing;
   // Delete weld swaps the dialog for the confirmation; Cancel brings the weld back with what was typed (this component stays mounted).
+  const closeEntry = () => {
+    if (busy) return;
+    if (lastAdded) void refresh();
+    onClose();
+  };
   if (deleting && weld) return <DeleteDialog welds={[weld]} onClose={() => setDeleting(false)} onDone={() => { onDeleted?.(); onClose(); }}/>;
-  return <Modal title={weld ? 'Edit weld' : 'Add weld'} subtitle={`${str(iso.isoNo)}${weld ? ` · ${str(weld.weldNo)}` : ''}`} wide onClose={onClose}>
+  return <Modal title={weld ? 'Edit weld' : 'Add weld'} subtitle={`${str(iso.isoNo)}${weld ? ` · ${str(weld.weldNo)}` : ''}`} wide onClose={closeEntry}>
     <form onInvalidCapture={revealInvalidField} onSubmit={event => void submit(event)} noValidate>
       <div className="modal-body weld-form">
         {lockedReason && <div className="alert iso-lock-banner" role="status"><Lock size={16} aria-hidden="true"/><span><strong>{lockedReason}</strong> Weld {str(weld?.weldNo)} is read-only.</span></div>}
@@ -460,7 +462,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
       <div className="modal-footer">
         {weld && onDeleted && !lockedReason && ndt.editable && <button type="button" className="btn weld-dialog-delete" disabled={busy} onClick={() => setDeleting(true)}><Trash2 size={15} aria-hidden="true"/>{WELD_DELETE_WORDING.one}</button>}
         {!weld && <small role="status" style={{ marginRight: 'auto' }}>{lastAdded ? `Weld ${lastAdded} added. ` : ''}Press Enter to add a weld and keep this form open.</small>}
-        <button type="button" className="btn" disabled={busy} onClick={onClose}>{readOnly || !weld ? 'Close' : 'Cancel'}</button>
+        <button type="button" className="btn" disabled={busy} onClick={closeEntry}>{readOnly || !weld ? 'Close' : 'Cancel'}</button>
         {weld && !readOnly && <button type="button" className="btn" disabled={saveBlocked || !addNew} title={addNew ? undefined : 'Change Weld no. to a number this isometric does not have yet.'} onClick={event => void submit(event as unknown as FormEvent, true)}>Add new</button>}
         {!readOnly && <button className="btn primary" disabled={saveBlocked}>{busy && <Loader2 size={15} className="spin"/>}{weld ? 'Update' : 'Add'}</button>}
       </div>
@@ -767,6 +769,8 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
         // A locked weld (completed phase, or an NDT request for a non-administrator) opens read-only with the reason banner; the row looks like any other.
         const readOnly = lock.locked || !(ndt.editable && canEdit);
         const editLabel = readOnly ? `Open weld ${str(weld.weldNo)} (read-only${lock.locked ? `: ${lock.reason}` : ndt.locked ? '; NDT results can be attached' : ''})` : `Edit weld ${str(weld.weldNo)}`;
+        const spoolLabel = str(data.spools.get(str(weld.spoolId))?.name);
+        const spoolDisplay = spoolLabel ? <span className="weld-type">{spoolLabel}</span> : <span className="muted">{LISL_EMPTY}</span>;
         return <tr key={weld.id}>
           <td className="weld-no" title={str(weld.weldNo)}>{canOpen && !showDeleted ? <button type="button" className="record-link" title={readOnly ? editLabel : str(weld.weldNo)} onClick={() => setEditing(weld)}>{str(weld.weldNo)}</button> : str(weld.weldNo)}</td>
           <td>{abbreviation ? <span className="weld-type" tabIndex={0} title={tooltip} aria-label={`${abbreviation}, ${tooltip}`}>{abbreviation}</span> : <span className="muted">{LISL_EMPTY}</span>}</td>
@@ -777,8 +781,8 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
           <td>{wps ? <span className="weld-clamp" title={wps}>{wps}</span> : <span className="muted">{LISL_EMPTY}</span>}</td>
           <td className="tabular weld-wrap">{weldDiameterText(weld, data.diameters.get(str(weld.diameterId))) || <span className="muted">{LISL_EMPTY}</span>}</td>
           <td className="weld-wrap">{!showDeleted && !readOnly && !specialWeldHidden(nonWeldCode(weld.weldNo), 'edit').has('spoolId')
-            ? <button type="button" className="record-link weld-spool-link" aria-label={`Edit spool for weld ${str(weld.weldNo)}`} onClick={() => setSpoolWeld(weld)}>{str(data.spools.get(str(weld.spoolId))?.name) || 'Assign'}</button>
-            : str(data.spools.get(str(weld.spoolId))?.name) || <span className="muted">{LISL_EMPTY}</span>}</td>
+            ? <button type="button" className="record-link weld-spool-link" aria-label={`Edit spool for weld ${str(weld.weldNo)}`} onClick={() => setSpoolWeld(weld)}>{spoolDisplay}</button>
+            : spoolDisplay}</td>
           <td className="weld-options">{showDeleted ? (canDelete && <button type="button" className="icon-btn" aria-label={`${WELD_BRING_BACK_WORDING.icon} ${str(weld.weldNo)}`} title={WELD_BRING_BACK_WORDING.icon} onClick={() => setRestoring(weld)}><RotateCcw size={16}/></button>) : <>
             {canOpen && <button type="button" className="icon-btn" aria-label={editLabel} title={readOnly ? editLabel : 'Edit weld'} onClick={() => setEditing(weld)}><Pencil size={16}/></button>}
             {canEdit && <button type="button" className={`icon-btn ${weld.stampedBy ? 'weld-stamp-set' : ''}`} aria-label={`Stamp weld ${str(weld.weldNo)}${stamper ? `, stamped by ${str(stamper.name)}` : ''}`} title={stamper ? stampOptionLabel(stamper) : 'Stamp'} onClick={() => setStamping(weld)}><Stamp size={16}/></button>}</>}</td>

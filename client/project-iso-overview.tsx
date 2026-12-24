@@ -33,7 +33,7 @@ function closeMenu(event: React.MouseEvent) { event.currentTarget.closest('detai
 /**
  * The project's isometrics page, "Iso overview" (captures weld__welding__project-isometrics.txt and
  * mto__projects__project-isometrics.txt): the captured columns with QA badges, one-decimal Status and the Started
- * M / E / W links; page length 20 ordered by Started; the top-bar menus Reports / Options / Add and the row options.
+ * M / F / W links; page length 20 ordered by Started; the top-bar menus Reports / Options / Add and the row options.
  * The actions behind the menus are the existing dialogs of the isometric pages; the server decides every one of them.
  * Without `project` it is the main project's Iso overview: every isometric of every sub-project (useWorkspace rows are scoped to
  * the open main project), with a Sub-project column, the Filters panel and a mass edit of all the input fields.

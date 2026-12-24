@@ -14,16 +14,14 @@ export type WeldSpoolChoice = { spoolId: string } | { create: { name: string; is
 
 /**
  * Check the name the weld form sends (`spoolName`) for a weld of `isoId` and say which spool it stands for. '' clears the
- * spool. A name must be offered on the isometric (enabled on its main project and not used on another isometric of the
- * same project, or one of this isometric's own spools); anything else is refused on the Spool field. Writes nothing.
+ * spool. A name must be offered on the isometric (enabled on its main project, or one of this isometric's own spools); anything else is refused on the Spool field. Writes nothing.
  */
 export function weldSpoolChoice(store: Store, isoId: string, name: unknown): WeldSpoolChoice {
   if (name === '') return { spoolId: '' };
   const iso = store.get('isometrics', isoId, true);
   let siteId = '';
   try { siteId = String(store.get('projects', iso.projectId, true).siteId ?? ''); } catch { /* an isometric without a project: no site enablement applies */ }
-  const isoIds = new Set(store.list('isometrics').filter(row => row.projectId === iso.projectId).map(row => row.id)); isoIds.add(iso.id);
-  const spools = store.list('spools').filter(row => isoIds.has(String(row.isoId)));
+  const spools = store.list('spools').filter(row => row.isoId === iso.id);
   const rows = { [CATALOG_SITES]: store.list(CATALOG_SITES) };
   const error = spoolChoiceError(name, store.list(SPOOL_NAMES), row => enabledOnSite(SPOOL_NAMES, row, siteId, rows), spools, iso.id);
   if (error) throw new AppError(422, error, { spoolId: error });

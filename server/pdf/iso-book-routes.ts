@@ -183,18 +183,31 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
       if (!states.some(state => state.available)) throw new AppError(422, `${plan.label}: ${states[0]?.reason || 'This part is not available.'}`, { parts: plan.label });
     }
     const budget = new Budget(), { out, font } = await createBook(isometrics.length === 1 ? `ISO Book ${String(isometrics[0].isoNo)}` : 'ISO Book');
-    // Task sheet (the cover page with the contents) is no part of the book any more (shared/iso-book.ts REMOVED_BOOK_PARTS): no cover.
+    const coverFor = (items: Row[]) => {
+      const rows = environment(items[0]).rows;
+      const project = items.every(item => item.projectId === items[0].projectId)
+        ? rows.projects?.find(row => row.id === items[0].projectId) : undefined;
+      return {
+        project, client: String(rows.companies?.find(row => row.id === project?.companyId)?.name ?? ''),
+        preparedBy: (req as unknown as AuthRequest).user.name, now, single: items.length === 1,
+        isometrics: items.map(iso => ({
+          isoNo: String(iso.isoNo ?? ''), revision: String(iso.revNo ?? '0'), drawingNo: String(iso.drawingNo ?? ''),
+          itp: [iso.itpNo, iso.itpNo2].filter(Boolean).join(' / '), asset: String(iso.assetTag ?? ''),
+          piping: String(iso.pipingClass ?? ''), noBo: iso.noBo ? 'Yes' : 'No', pwht: iso.pwht ? 'Yes' : 'No',
+        })),
+      };
+    };
     if (request.grouping === 'by-part' && isometrics.length > 1) {
       const skipped: SkippedFile[] = [], all: Chunk[] = [];
       for (const iso of isometrics) all.push(...await collectChunks(environment(iso), selected, iso, budget, skipped));
       // The chunks were collected isometric by isometric; a stable sort by part keeps that order inside each part.
       const order = new Map(selected.map((plan, index) => [plan.key, index]));
       all.sort((a, b) => order.get(a.key)! - order.get(b.key)!);
-      await appendBook(out, font, { cover: null, chunks: all, skipped, now }, budget);
+      await appendBook(out, font, { cover: coverFor(isometrics), chunks: all, skipped, now }, budget);
     } else {
       for (const iso of isometrics) {
         const skipped: SkippedFile[] = [], chunks = await collectChunks(environment(iso), selected, iso, budget, skipped);
-        await appendBook(out, font, { cover: null, chunks, skipped, now }, budget);
+        await appendBook(out, font, { cover: coverFor([iso]), chunks, skipped, now }, budget);
       }
     }
     if (!out.getPageCount()) throw new AppError(422, 'None of the chosen parts could be included in the book.');

@@ -80,10 +80,7 @@ export async function lislPdf(input: LislPdfInput) {
       const rows: Cell[][] = variant === 'blank' ? Array.from({ length: BLANK_ROWS }, () => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, columnSet, options.weldRecord));
       const table: TableSpec = { columns: columnSet.map(column => ({ header: column.header, width: column.width })), rows, size: a3 ? 6.5 : 6, headerSize: a3 ? 6.5 : 6, fit: 'truncate', minLines: 2, padding: 2.5 };
       const labels = lislAcceptanceLabels(model, company?.company.name), company_ = labels[0];
-      const acceptance = columns([
-        { block: acceptanceBox('Acceptance / examine prefabrication', labels, signatureImage, signatureName), width: { fill: 1 } },
-        { block: acceptanceBox('Acceptance / examine assembly', labels, signatureImage, signatureName), width: { fill: 1 } },
-      ], 12);
+      const acceptance = acceptanceBox('Acceptance', labels, signatureImage, signatureName);
       return { header, table, after: [acceptance], ...(signatureImage ? { footerBlock: signatureLine(company_, signatureImage, signatureName) } : {}) };
     },
   };

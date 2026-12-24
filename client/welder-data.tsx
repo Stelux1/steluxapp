@@ -198,7 +198,7 @@ function DocumentFields({ draft, setDraft, current }: { draft: DocumentDraft; se
     {input('doc-wq', 'WQ No', { type: 'text', value: draft.wqNo, onChange: event => set({ wqNo: event.target.value }) })}
     <Pick id={`doc-wps-${key}`} label="WPS" multiple value={draft.wps} onChange={value => set({ wps: (value as string[]).filter(Boolean) })}><option value="">--------</option>{wpsChoices(rows.wps).map(wps => <option key={wps.id} value={wps.id}>{String(wps.name)}</option>)}</Pick>
     {input('doc-file', 'File', { type: 'file', accept: '.pdf,.png,.jpg,.jpeg,.webp,.csv,.xlsx,.docx,.txt', onChange: event => set({ file: event.target.files?.[0] ?? null }) })}
-    {input('doc-note', 'Note', { type: 'text', value: draft.note, onChange: event => set({ note: event.target.value }) })}
+    {current && input('doc-note', 'Note', { type: 'text', value: draft.note, onChange: event => set({ note: event.target.value }) })}
     {input('doc-expire', 'Expire date', { type: 'date', value: draft.expiresAt, onChange: event => set({ expiresAt: event.target.value }) })}
     {input('doc-notify', 'Notify (days)', { type: 'number', min: 0, step: 1, value: draft.notifyDays, onChange: event => set({ notifyDays: event.target.value }) })}
   </div>;
@@ -209,7 +209,7 @@ export function WelderFilesDialog({ welderId, onClose }: { welderId: string; onC
   const { rows, allRows, canRecord, refresh, notify } = useWorkspace(); const files = useFiles();
   const [draft, setDraft] = useState<DocumentDraft>(() => emptyDraft()); const [editing, setEditing] = useState<{ record: Row; draft: DocumentDraft } | null>(null);
   const welder = (rows.welders || []).find(row => row.id === welderId);
-  const [welderNote, setWelderNote] = useState(() => String(welder?.description ?? '')); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   if (!welder) return null;
   const documents = welderDocuments(rows.welder_certificates, welderId), writable = canRecord('welder_certificates', 'insert') && !welder._archived;
   const payload = (value: DocumentDraft) => ({ name: value.name, wqNo: value.wqNo.trim(), wpsIds: joinIds(value.wps), note: value.note.trim(), expiresAt: value.expiresAt, notifyDays: value.notifyDays === '' ? '' : Number(value.notifyDays) });
@@ -217,7 +217,7 @@ export function WelderFilesDialog({ welderId, onClose }: { welderId: string; onC
   async function run(work: () => Promise<void>) { setBusy(true); setError(''); try { await work(); await refresh(); } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); } }
   const add = (event: FormEvent) => { event.preventDefault(); void run(async () => { const saved = await api<{ record: Row }>('/records/welder_certificates', { method: 'POST', body: JSON.stringify({ ...payload(draft), welderId, isDocument: true, notify: true }) }); await upload(draft.file, saved.record.id); setDraft(emptyDraft()); notify('Document added.'); }); };
   const update = (event: FormEvent) => { event.preventDefault(); if (!editing) return; void run(async () => { await api('/records/welder_certificates/' + editing.record.id, { method: 'PUT', body: JSON.stringify({ ...payload(editing.draft), _version: editing.record._version }) }); await upload(editing.draft.file, editing.record.id); setEditing(null); notify('Document updated.'); }); };
-  const saveNote = (event: FormEvent) => { event.preventDefault(); void run(async () => { await api(`/records/welders/${welder.id}`, { method: 'PUT', body: JSON.stringify({ description: welderNote, _version: welder._version }) }); notify('Note saved.'); }); };
+
   const bell = (item: Row) => run(async () => { await api(`/records/welder_certificates/${item.id}`, { method: 'PUT', body: JSON.stringify({ notify: !notificationsOn(item), _version: item._version }) }); notify(notificationsOn(item) ? 'Notifications switched off.' : 'Notifications switched on.'); });
   const remove = (item: Row) => run(async () => { await post(`/records/welder_certificates/${item.id}/archive`, { _version: item._version }); });
   // Edit qualification: its own dialog; Close and Update return to the list.
@@ -230,7 +230,7 @@ export function WelderFilesDialog({ welderId, onClose }: { welderId: string; onC
       <p className="welder-card-heading"><strong>{welderCardHeading(welder)}</strong></p>
       {error && <div className="alert error" role="alert">{error}</div>}
       {writable && <form onSubmit={add}><DocumentFields draft={draft} setDraft={setDraft}/><div className="welder-card-buttons"><button className="btn primary" disabled={busy}>Add</button></div></form>}
-      {writable && canRecord('welders', 'edit', welder) && <form className="welder-note-form" onSubmit={saveNote}><div className="field"><label htmlFor="welder-note">Note</label><input id="welder-note" type="text" value={welderNote} onChange={event => setWelderNote(event.target.value)}/></div><button className="btn primary" disabled={busy}>Save</button></form>}
+
       <TableScroll><table className="data-table"><thead><tr><th>#</th><th>Document 1</th><th>WQ No</th><th>WPS</th><th>Note</th><th>Expire</th><th>Notify days</th><th><span className="sr-only">Options</span></th></tr></thead>
         <tbody>{documents.map((item, index) => { const on = notificationsOn(item), file = files('welder_certificates', item.id)[0], wps = documentWps(item, allRows.wps || rows.wps), name = String(item.name);
           return <tr key={item.id}><td>{index + 1}</td><td>{file ? <a href={apiUrl(`/files/${file.id}`)} target="_blank" rel="noreferrer"><Download size={13}/> {name}</a> : name}</td><td>{wqNoOf(item)}</td><td>{wps.join(', ') || 'Nothing selected'}</td><td>{documentNote(item) || '-'}</td>

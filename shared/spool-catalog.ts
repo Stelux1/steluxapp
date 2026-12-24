@@ -14,7 +14,6 @@ export const SPOOL_NAMES = 'spool_names';
 export const SPOOL_NAME_INPUT = 'spoolName';
 export const SPOOL_CHOICE_MESSAGES = {
   notEnabled: 'Choose a spool that is enabled on this main project.',
-  usedElsewhere: 'This spool is already used on another isometric of this project.',
   text: 'Choose a spool from the list.',
 };
 
@@ -25,33 +24,23 @@ const live = (rows: readonly Row[]) => rows.filter(row => !row._archived);
 /** One entry of the weld form's Spool select: a name, and the isometric's own spool record of that name when it has one. */
 export interface SpoolOption { name: string; spoolId?: string }
 
-/**
- * What the weld form's Spool select offers on one isometric: the catalog names enabled on its main project minus
- * the names already used on another isometric of the same project, plus its own spool names, in alphabetical order.
- * `spoolsOfProject` are the spools of every isometric of the isometric's project.
- */
+/** Every ISO may use each enabled name, but shares no spool identities with other drawings. */
 export function spoolOptionsForIso(catalog: readonly Row[], enabledOnSite: (row: Row) => boolean, spoolsOfProject: readonly Row[], isoId: string): SpoolOption[] {
   const spools = live(spoolsOfProject);
   const own = new Map<string, string>();
   for (const spool of spools.filter(row => row.isoId === isoId)) { const name = text(spool.name); if (name && !own.has(name)) own.set(name, spool.id); }
-  const elsewhere = new Set(spools.filter(row => row.isoId !== isoId).map(row => text(row.name)).filter(name => name && !own.has(name)));
   const options: SpoolOption[] = [], listed = new Set<string>();
   const push = (name: string) => { listed.add(name); options.push(own.has(name) ? { name, spoolId: own.get(name) } : { name }); };
-  for (const row of live(catalog)) { const name = text(row.name); if (name && !listed.has(name) && !elsewhere.has(name) && enabledOnSite(row)) push(name); }
+  for (const row of live(catalog)) { const name = text(row.name); if (name && !listed.has(name) && enabledOnSite(row)) push(name); }
   for (const name of [...own.keys()].filter(name => !listed.has(name))) push(name);
   return options.sort((a, b) => compareSpoolNames(a.name, b.name));
 }
 
-/**
- * Why a name cannot be chosen on the isometric ('' when it can): it is offered (spoolOptionsForIso), or the refusal says
- * whether it is used on another isometric of the project or not enabled on the main project.
- */
 export function spoolChoiceError(name: unknown, catalog: readonly Row[], enabledOnSite: (row: Row) => boolean, spoolsOfProject: readonly Row[], isoId: string): string {
   if (typeof name !== 'string') return SPOOL_CHOICE_MESSAGES.text;
   const wanted = text(name);
   if (!wanted || spoolOptionsForIso(catalog, enabledOnSite, spoolsOfProject, isoId).some(option => option.name === wanted)) return '';
-  const enabled = live(catalog).some(row => text(row.name) === wanted && enabledOnSite(row));
-  return enabled ? SPOOL_CHOICE_MESSAGES.usedElsewhere : SPOOL_CHOICE_MESSAGES.notEnabled;
+  return SPOOL_CHOICE_MESSAGES.notEnabled;
 }
 
 /** The isometric's spool of that name when it exists, else the record to create on first use (name and isometric only). */

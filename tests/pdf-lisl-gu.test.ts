@@ -134,7 +134,7 @@ test('each form: page size and orientation, header labels, weld numbers, materia
     'lisl-gu-rev3': [String(site.lislRevOwnerLine), String(site.lislRevDocNo), String(site.lislRevVersion)],
   };
   const labels: Record<string, string[]> = {
-    'lisl-gu': ['WELDING REPORT STATIONS/INSTALLATIONS', 'Project: North fabrication yard', 'Doc.', 'Procedure', 'Page', '1 of 1', 'Installation no.', 'IRN-101', 'LISL Report', 'Iso number', 'STX-CW-001 Rev. 2', 'Diameter', 'ITP no:', 'ITP-01 / ITP-NDT-01', 'PED Cat.-Mod', 'X Ray %', '10%', 'Intern prj. no.', 'STX-2401', 'Paint spec.', 'Project description', 'Sch.', 'Attest number', 'Acceptance / examine prefabrication', 'Acceptance / examine assembly', 'Cooling water expansion', 'Identifications code', 'Not Destructive Test', 'VT', 'PA', 'RT', 'PWHT', 'US weld', 'ToFD', 'MT/PT bevel', 'MT/PT', 'Weld No.', 'Welders', 'WPS', 'Diam.', 'WT', 'Pipe', 'Description', 'POS', 'Rep.', 'Compiled by:', 'Signature:', 'NLP Operations', 'WPS code', 'WPS name', 'Definition', 'STX-WPS-141-01', '141'],
+    'lisl-gu': ['WELDING REPORT STATIONS/INSTALLATIONS', 'Project: North fabrication yard', 'Doc.', 'Procedure', 'Page', '1 of 1', 'Installation no.', 'IRN-101', 'LISL Report', 'Iso number', 'STX-CW-001 Rev. 2', 'Diameter', 'ITP no:', 'ITP-01 / ITP-NDT-01', 'PED Cat.-Mod', 'X Ray %', '10%', 'Intern prj. no.', 'STX-2401', 'Paint spec.', 'Project description', 'Sch.', 'Attest number', 'Acceptance', 'Cooling water expansion', 'Identifications code', 'Not Destructive Test', 'VT', 'PA', 'RT', 'PWHT', 'US weld', 'ToFD', 'MT/PT bevel', 'MT/PT', 'Weld No.', 'Welders', 'WPS', 'Diam.', 'WT', 'Pipe', 'Description', 'POS', 'Rep.', 'Compiled by:', 'Signature:', 'NLP Operations', 'WPS code', 'WPS name', 'Definition', 'STX-WPS-141-01', '141'],
     'lisl-mv': ['WELDING REPORT STATIONS/INSTALLATIONS', 'Installation no.', 'Consumable details', 'Location', 'Joint', 'Welder', 'Wire 1', 'mm', 'Wire 2', 'Fit-up', 'PMI', 'MT/PT bevel', 'WPS name', 'WPS process', 'Definition', '2.4', 'Compiled by:'],
     'lisl-gu-rev2': ['Pre-commissioning', 'WELDING REPORT (HEAT TRANSPORT) PIPES AND INSTALLATIONS', 'Project site', 'Project No.', 'Visual inspection report(s)', 'Location or line number', 'Drawing No.', 'Page', '1 of 1', 'Identification mark', 'Non-destructive testing', 'AUT/Phased Array', 'Radiography', 'US dubb.', 'US las', 'ToFD', 'MT bevel', 'MT cap', 'VT-no.', 'Construction Supervisor', 'Signature', 'Date', 'Contractor', 'Client', "Inspector's Stamp"],
     'lisl-gu-rev3': ['Pre-commissioning', 'WELDING REPORT (HEAT TRANSPORT) PIPES AND INSTALLATIONS', 'Project site', 'Project No.', 'Location or line number', 'Drawing No.', 'Page', 'Non-destructive testing', 'Construction Supervisor', "Inspector's Stamp"],
@@ -146,7 +146,7 @@ test('each form: page size and orientation, header labels, weld numbers, materia
     assert.equal(document.pages.length, 1, form.key);
     assert.deepEqual([document.pages[0].width, document.pages[0].height], form.size, `${form.key} size`);
     const text = document.pages[0].text;
-    for (const weld of welds) assert.ok(text.includes(String(weld.weldNo)), `${form.key} ${weld.weldNo}`);
+    for (const weld of welds) assert.ok(text.some(v => v === String(weld.weldNo) || v.endsWith(' ' + weld.weldNo)), `${form.key} ${weld.weldNo}`);
     for (const label of [...labels[form.key], ...texts[form.key]]) assert.ok(text.includes(label), `${form.key}: ${label}`);
     assert.ok(text.some(line => /^\d\d\.\d\d\.\d{4} \d\d:\d\d$/.test(line)) && text.includes('1/1'), `${form.key} footer`);
     assert.ok(text.includes('RT-2026-001'), `${form.key} NDT report number`);
@@ -155,6 +155,8 @@ test('each form: page size and orientation, header labels, weld numbers, materia
   assert.ok(!rev3.includes('Visual inspection report(s)'), 'Rev 3 has no visual inspection row');
   // A weld record of the first weld: the DN, material number and welder code of the sides come from the data.
   const gu = (await readPdf(await pdf(await f.admin.request('/pdf/lisl-gu?isoId=iso-1', { pilot: 'weld' })))).pages[0].text;
+  assert.equal(gu.filter(text => text === 'Acceptance').length, 1);
+  assert.equal(gu.filter(text => text === 'Signature:').length, 3);
   assert.ok(f.store.list('welders').some(welder => gu.includes(String(welder.welderCode || welder.number))), 'welder code'); assert.ok(gu.includes(welds.find(weld => weld.date) ? String(welds.find(weld => weld.date)!.date).split('-').reverse().join('.') : ''));
 });
 
@@ -210,10 +212,10 @@ test('rows never split, headers repeat and the page block shows "n of N" on a lo
       assert.ok(page.text.includes(`${index + 1} of ${total}`), `${form.key} page ${index + 1} of ${total}`);
       assert.ok(page.text.includes(`${index + 1}/${total}`));
       assert.ok(page.text.includes('Non-destructive testing') || page.text.includes('Not Destructive Test'), `${form.key} header band on page ${index + 1}`);
-      if (page.text.some(line => /^X\d{3}$/.test(line))) assert.ok(page.text.includes('Description') && page.text.includes('Rep.'), `table header on page ${index + 1}`);
+      if (page.text.some(line => /(?:^| )X\d{3}$/.test(line))) assert.ok(page.text.includes('Description') && page.text.includes('Rep.'), `table header on page ${index + 1}`);
       assert.deepEqual([page.width, page.height], form.size);
     });
-    const numbers = document.pages.flatMap(page => page.text.filter(line => /^X\d{3}$/.test(line)));
+    const numbers = document.pages.flatMap(page => page.text.filter(line => /(?:^| )X\d{3}$/.test(line)));
     assert.equal(numbers.length, 70, form.key); assert.equal(new Set(numbers).size, 70);
   }
   const { layout } = await lislGuPdf(input(f.store));
@@ -234,15 +236,15 @@ test('Weld record off leaves the recorded cells empty; Type filters welds by loc
   assert.ok(field.length && shop.length);
   const printed = async (query: string) => (await readPdf(await pdf(await f.admin.request(`/pdf/lisl-gu?isoId=iso-1&${query}`, { pilot: 'weld' })))).pages.flatMap(page => page.text);
   const onlyField = await printed('type=Field');
-  for (const weld of field) assert.ok(onlyField.includes(String(weld.weldNo)));
-  for (const weld of shop) assert.ok(!onlyField.includes(String(weld.weldNo)));
+  for (const weld of field) assert.ok(onlyField.some(v => v === String(weld.weldNo) || v.endsWith(' ' + weld.weldNo)));
+  for (const weld of shop) assert.ok(!onlyField.some(v => v === String(weld.weldNo) || v.endsWith(' ' + weld.weldNo)));
   assert.equal((await f.admin.request('/pdf/lisl-gu?isoId=iso-1&type=Everything', { pilot: 'weld' })).status, 422);
   const recorded = await printed('weldRecord=1'), blank = await printed('weldRecord=0');
   assert.ok(recorded.includes('ATT-26-1184') && !blank.includes('ATT-26-1184'));
   assert.ok(recorded.includes('WPS code') && !blank.includes('WPS code'));
   assert.ok(recorded.includes('RT-2026-001') && !blank.includes('RT-2026-001'));
   assert.ok(recorded.includes('01.10.2026') && !blank.includes('01.10.2026'));
-  assert.ok(blank.includes(String(welds[0].weldNo)));
+  assert.ok(blank.some(v => v === String(welds[0].weldNo) || v.endsWith(' ' + welds[0].weldNo)));
 });
 
 test('access: the four documents follow the LISL report rules inside the current pilot, both directions', async t => {
