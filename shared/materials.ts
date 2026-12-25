@@ -33,9 +33,7 @@ export function requirementExecution(rows:Record<string,Row[]>,filters:{projectI
   // storehouse rows derived to it; other storehouse lines never count), less what pick lists claim of it and have not
   // taken yet (shared/mto-stock.ts holds the location rules: countedSiteId, inventoryClaims).
   const projectSite=new Map(active('projects').map(p=>[p.id,String(p.siteId||'')]));
-  const available=new Map<string,number>();const bump=(key:string,delta:number)=>available.set(key,round((available.get(key)||0)+delta));
-  for(const s of active('stock')){const site=countedSiteId(rows,s);if(site)bump(site+'|'+materialIdentity(s),Number(s.quantity));}
-  for(const claim of inventoryClaims(rows))bump(claim.siteId+'|'+claim.identity,-claim.quantity);
+  const available = availableInventory(rows);
   // Lines without an order or pick link share what was ordered / picked for their material in line order. A line's share is capped by its
   // quantity at the start of its quantity log, so a later change of one line's quantity never moves the shares of the others.
   const startQuantity=new Map<string,number>();for(const c of [...(rows.material_quantity_changes||[])].filter(c=>!c._archived).sort((a,b)=>Number(b.sequence)-Number(a.sequence)))startQuantity.set(String(c.requirementId),Number(c.previousQuantity));
@@ -54,4 +52,19 @@ export function requirementExecution(rows:Record<string,Row[]>,filters:{projectI
     const ordered=round(linkedOrder+orderAllocation);const picked=round(linkedPick+pickAllocation);const site=projectSite.get(String(iso.projectId))||'';const inventory=site?Math.max(0,available.get(site+'|'+identity)||0):0;
     return [{requirement,iso,material:materialRecord(rows,requirement)||requirement,identity,required,ordered,picked,inventory,toOrder:round(Math.max(0,required-ordered)),notOrdered:round(Math.max(0,required-linkedOrder)),toPick:round(Math.max(0,required-picked))}];
   });
+}
+
+export function availableInventory(rows: Record<string,Row[]>) {
+  const available=new Map<string,number>();const bump=(key:string,delta:number)=>available.set(key,round((available.get(key)||0)+delta));
+  for(const s of (rows.stock || []).filter(row => !row._archived)){const site=countedSiteId(rows,s);if(site)bump(site+'|'+materialIdentity(s),Number(s.quantity));}
+  for(const claim of inventoryClaims(rows))bump(claim.siteId+'|'+claim.identity,-claim.quantity);
+  return available;
+}
+
+export function isoOutstanding(rows: Record<string,Row[]>, isoId: string) {
+  const totals = new Map<string,number>();
+  for (const entry of requirementExecution(rows, {isoId})) {
+    totals.set(entry.identity, round((totals.get(entry.identity) || 0) + entry.toPick));
+  }
+  return totals;
 }

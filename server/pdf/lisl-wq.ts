@@ -1,3 +1,4 @@
+import { documentLogoHeight } from '../../shared/pdf-company.ts';
 import { columns, imageBlock, lineHeight, spacer, stack, textBlock, GREY_FILL, GREY_LINE, type Block, type Canvas, type PageSetup, type PdfBuilder, type TableSpec } from './engine.ts';
 import { renderDocument } from './document.ts';
 import type { CompanyForDocuments } from './company.ts';
@@ -120,9 +121,9 @@ export async function wqPdf(input: WqPdfInput) {
     page: PAGE, title, generatedAt: input.generatedAt,
     async layout(pdf: PdfBuilder) {
       const logo = company?.logo ? await pdf.embedImage(company.logo) : null;
-      const logoHeight = Math.min((company?.company.logoHeightMm ?? 18) * MM, 26);
+      const logoHeight = Math.min(documentLogoHeight(company?.company.logoHeightMm) * MM, 26);
       const name = companyName ? textBlock(companyName, { size: 9.5, font: 'bold' }) : null;
-      const top = logo ? columns([{ block: name ?? spacer(0), width: { fill: 1 } }, { block: imageBlock(logo, 150, logoHeight, 'right'), width: 150 }]) : name;
+      const top = logo ? columns([{ block: name ?? spacer(0), width: { fill: 1 } }, { block: imageBlock(logo, 75, logoHeight, 'right'), width: 75 }]) : name;
       let page = 0;
       const compose = (n: number) => stack([...(top ? [top, spacer(3)] : []), frames(model, version, n, total), spacer(5)]);
       const header: Block = { height: (width, metrics) => compose(1).height(width, metrics), draw(canvas, x, y, width) { page++; compose(page).draw(canvas, x, y, width); } };

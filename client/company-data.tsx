@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useState, type FormEvent } from 'react';
 import { ImageUp, Loader2, Save } from 'lucide-react';
-import { LOGO_PX, logoSizing } from '../shared/pdf-company.ts';
+import { documentLogoHeight, LOGO_PX, logoSizing } from '../shared/pdf-company.ts';
 import { RESOURCE_MAP } from './catalog.ts';
 import { ARTICLE_PREFIX_DEFAULT, ARTICLE_PREFIX_MAX, articlePrefixError, normalizeArticlePrefix } from '../shared/material-base.ts';
 import { SIGNATURE_MAX_BYTES, SIGNATURE_TYPES } from '../shared/signatures.ts';
@@ -12,8 +12,8 @@ import { useWorkspace } from './context.tsx';
 const TEXT_KEYS = ['name', 'address', 'zip', 'residence', 'mailbox', 'mnZip', 'mnResidence', 'phone', 'fax', 'articlePrefix'];
 /** The preview is drawn at this fraction of the real pixel values. */
 const PREVIEW_SCALE = 0.4;
-const PIXEL_KEYS = ['logoMaxHeight', 'logoPaddingTop', 'logoPaddingBottom'] as const;
-const pixelRange = (key: typeof PIXEL_KEYS[number]) => key === 'logoMaxHeight' ? LOGO_PX.maxHeight : LOGO_PX.padding;
+const PIXEL_KEYS = ['logoHeight', 'logoMaxHeight', 'logoPaddingTop', 'logoPaddingBottom'] as const;
+const pixelRange = (key: typeof PIXEL_KEYS[number]) => key === 'logoHeight' ? {min:5,max:8} : key === 'logoMaxHeight' ? LOGO_PX.maxHeight : LOGO_PX.padding;
 
 /** System · Company data (administrators): the contractor printed on documents, with its logo. One record per workspace. */
 export function CompanyDataPage() {
@@ -22,7 +22,7 @@ export function CompanyDataPage() {
   const logo = record ? (rows.attachments || []).filter(row => !row._archived && row.entityType === 'company_data' && row.entityId === record.id).sort((a, b) => b._createdAt.localeCompare(a._createdAt))[0] : undefined;
   const [form, setForm] = useState<Record<string, string>>({}), [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [fields, setFields] = useState<Record<string, string>>({});
-  useEffect(() => { const sizing = logoSizing(record); setForm({ ...Object.fromEntries(TEXT_KEYS.map(key => [key, String(record?.[key] ?? (key === 'articlePrefix' ? ARTICLE_PREFIX_DEFAULT : ''))])), logoMaxHeight: String(sizing.maxHeight), logoPaddingTop: String(sizing.paddingTop), logoPaddingBottom: String(sizing.paddingBottom) }); }, [record?.id, record?._version]);
+  useEffect(() => { const sizing = logoSizing(record); setForm({ ...Object.fromEntries(TEXT_KEYS.map(key => [key, String(record?.[key] ?? (key === 'articlePrefix' ? ARTICLE_PREFIX_DEFAULT : ''))])), logoHeight: String(documentLogoHeight(record?.logoHeight)), logoMaxHeight: String(sizing.maxHeight), logoPaddingTop: String(sizing.paddingTop), logoPaddingBottom: String(sizing.paddingBottom) }); }, [record?.id, record?._version]);
   useEffect(() => {
     if (file) { const url = URL.createObjectURL(file); setPreview(url); return () => URL.revokeObjectURL(url); }
     if (!logo) { setPreview(''); return; }
@@ -60,7 +60,7 @@ export function CompanyDataPage() {
       {error && <div className="alert error" role="alert">{error}</div>}
       <div className="form-grid">{TEXT_KEYS.map(key => <Fragment key={key}><div className="field"><label htmlFor={`${id}-${key}`}>{labels[key]}{key === 'name' && <span className="required"> *</span>}</label><input id={`${id}-${key}`} value={form[key] ?? ''} required={key === 'name'} disabled={!writable || busy} aria-invalid={Boolean(fields[key])} maxLength={key === 'articlePrefix' ? ARTICLE_PREFIX_MAX : undefined} onChange={event => setForm({ ...form, [key]: key === 'articlePrefix' ? event.target.value.toUpperCase() : event.target.value })}/>{key === 'articlePrefix' && <small className="field-hint">{hints[key]}</small>}{fields[key] && <small className="field-error">{fields[key]}</small>}</div>
         {key === 'fax' && <div className="field"><label htmlFor={`${id}-logo`}>Logo</label>{writable && <input id={`${id}-logo`} type="file" accept="image/png,image/jpeg" disabled={busy} onChange={event => choose(event.target.files?.[0] || null)}/>}<small className="field-hint">PNG or JPEG, up to 1 MB.</small></div>}</Fragment>)}
-        {PIXEL_KEYS.map(key => <div className="field" key={key}><label htmlFor={`${id}-${key}`}>{labels[key]}</label><input id={`${id}-${key}`} type="number" min={pixelRange(key).min} max={pixelRange(key).max} step="1" value={form[key] ?? ''} disabled={!writable || busy} aria-invalid={Boolean(fields[key])} onChange={event => setForm({ ...form, [key]: event.target.value })}/>{fields[key] && <small className="field-error">{fields[key]}</small>}</div>)}</div>
+        {PIXEL_KEYS.map(key => <div className="field" key={key}><label htmlFor={`${id}-${key}`}>{key === 'logoHeight' ? 'PDF logo height (mm, 5–8)' : labels[key]}</label><input id={`${id}-${key}`} type="number" min={pixelRange(key).min} max={pixelRange(key).max} step="1" value={form[key] ?? ''} disabled={!writable || busy} aria-invalid={Boolean(fields[key])} onChange={event => setForm({ ...form, [key]: event.target.value })}/>{fields[key] && <small className="field-error">{fields[key]}</small>}</div>)}</div>
       <div className="field"><span id={`${id}-preview`} className="company-logo-preview-label">Launcher preview (home page)</span>
         <div className="company-logo-preview" role="img" aria-labelledby={`${id}-preview`}>
           {preview ? <img src={preview} alt="" style={{ maxHeight: Math.round(size.maxHeight * PREVIEW_SCALE), paddingTop: Math.round(size.paddingTop * PREVIEW_SCALE), paddingBottom: Math.round(size.paddingBottom * PREVIEW_SCALE) }}/> : <p className="muted">Upload a logo to preview the launcher home page.</p>}

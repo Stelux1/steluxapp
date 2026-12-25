@@ -1,3 +1,4 @@
+import { documentLogoHeight } from '../../shared/pdf-company.ts';
 import { EncryptedPDFError, PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { box, columns, GREY_FILL, GREY_LINE, labelValueGrid, spacer, stack, textBlock, type Block, type Cell, type TableSpec } from './engine.ts';
 import { renderDocument } from './document.ts';
@@ -181,7 +182,7 @@ export async function renderCover(cover: CoverModel, toc: TocRow[]) {
     const rule = (y:number,thickness=.6) => page.drawLine({start:{x:58,y:h-y},end:{x:544,y:h-y},color:line,thickness});
     draw(pack ? 'T E S T   P A C K A G E' : 'I S O   B O O K',58,61,220,10,true);
     if (image) {
-      const dims = image.scaleToFit(119,31);
+      const dims = image.scaleToFit(75, documentLogoHeight(cover.brand?.company.logoHeightMm) * 72 / 25.4);
       page.drawImage(image,{x:544-dims.width,y:h-56-dims.height/2,...dims});
     } else if (cover.brand) draw(cover.brand.company.name,314,61,230,11,true,true);
     rule(82);

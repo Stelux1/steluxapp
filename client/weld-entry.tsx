@@ -19,8 +19,8 @@ import { isAdministrator } from '../shared/permissions.ts';
 import { menuGroups } from '../shared/iso-pages.ts';
 import { nonWeldCode } from '../shared/weld-codes.ts';
 import {
-  WELDERS, diameterOptionValue, diameterOptions, certificateErrors, certificatesForProject, chargeSelection, chargeValue, lockContext, locationTooltip, missingMandatoryFields, neighbourOf, orderedWelds,
-  planWeldRange, sideSummary, typeAbbreviation, weldDiameterText, weldLocation, weldLock, WELD_ENTRY_FIELDS, SIDE_VALUES,
+  WELDERS, diameterOptionValue, diameterOptions, certificateErrors, certificatesForProject, inlineChargeSelection, chargeSelection, chargeValue, lockContext, locationTooltip, missingMandatoryFields, neighbourOf, orderedWelds,
+  planWeldRange, sideSummary, typeAbbreviation, weldDiameterText, weldLocation, weldLock, WELD_ENTRY_FIELDS,
   MASS_EDIT_CLEAR_LABEL, MASS_EDIT_COLUMNS, MASS_EDIT_DATES, MASS_EDIT_DATE_HINT, MASS_EDIT_DIAMETER, MASS_EDIT_FLAGS_LABELS, MASS_EDIT_SECTIONS, MASS_EDIT_SELECT_NOTHING,
   LISL_EMPTY, STAMP_NONE, weldBringBackQuestion, weldDeleteQuestion, WELD_BRING_BACK_WORDING, deletedViewEmpty, stayInDeletedView, WELD_DELETE_WORDING, WELD_OPTIONS_MENU, sideCellTexts, stampOptionLabel,
   MASS_EDIT_MANDATORY_MESSAGE, massEditMissingFields, readMassEdit, weldNumberOrder, insertionIndex, nextWeldNumber, welderStamps, type MassEditItem,
@@ -119,13 +119,12 @@ function Failure({ message }: { message: string }) {
 }
 
 /**
- * The options a charge number offers. Add weld and Mass edit: the project's certificates, then CONN ISO, EXISTING and the
- * 13 part placeholders; Edit weld: the fixed values first. Certificates that are not Controlled + Accepted are disabled.
+ * The options a charge number offers. Add weld and Mass edit: the project's certificates, then CONN ISO and EXISTING; Edit weld: the fixed values first. Certificates that are not Controlled + Accepted are disabled.
  */
 function chargeOptions(data: WeldData, selected: string, mode: 'add' | 'edit' = 'add', diameterSize = '', offered: Row[] = data.offered) {
   const list = [...offered];
   const current = data.certs.get(selected); if (current && !list.some(row => row.id === current.id)) list.push(current);
-  return chargeOptionList(list, mode, data.lookups, diameterSize).map(option => option.value === selected ? { ...option, disabled: false } : option);
+  return chargeOptionList(list.filter(row => !row._archived), mode, data.lookups, diameterSize).map(option => option.value === selected ? { ...option, disabled: false } : option);
 }
 /** Material warning box (reference weld-material-group-check): yellow, above the footer, never blocks saving. */
 function MaterialWarnings({ warnings }: { warnings: string[] }) {
@@ -700,6 +699,8 @@ export interface WeldsPanelProps {
 
 function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   const { canRecord, canRun, refresh, notify, user } = useWorkspace(); const data = useWeldData(iso);
+  const { rows } = useWorkspace();
+  const [savingCharge, setSavingCharge] = useState(false);
   const [spoolWeld, setSpoolWeld] = useState<Row | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [showDeleted, setShowDeleted] = useState(false);
   const [dialog, setDialog] = useState<'add' | 'range' | 'mass' | 'delete' | 'punch' | null>(null), [editing, setEditing] = useState<Row | null>(null), [stamping, setStamping] = useState<Row | null>(null), [removing, setRemoving] = useState<Row[]>([]), [restoring, setRestoring] = useState<Row | null>(null);
@@ -713,7 +714,7 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   const frozen = (weld: Row) => locks.get(weld.id)!.locked || !ndtLocks.get(weld.id)!.editable;
   const sideOf = (weld: Row, side: 1 | 2) => {
     const certificate = data.certs.get(str(weld[`certificate${side}Id`])), material = data.materials.get(str(weld[`material${side}Id`] || certificate?.materialId));
-    return sideSummary(weld, side, { certificate, material, materialType: str(data.materialTypes.get(str(material?.typeId))?.name), materialPart: str(data.materialParts.get(str(material?.partId))?.name) });
+    return sideSummary(weld, side, { certificate, material, materialType: str(data.materialTypes.get(str(material?.typeId || certificate?.materialTypeId))?.name), materialPart: str(data.materialParts.get(str(material?.partId || certificate?.materialPartId))?.name) });
   };
   const weldersOf = (weld: Row) => WELDERS.map(name => data.welders.get(str(weld[name]))).filter((row): row is Row => Boolean(row));
   const listed = showDeleted ? data.deleted : welds;
@@ -724,9 +725,37 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   const editChecked = (open: () => void) => { if (!checked.length) notify(MASS_EDIT_SELECT_NOTHING, 'warning'); else if (ndtFrozen) notify(ndtLockRefusal(ndtFrozen.weldNo), 'warning'); else open(); };
   const canAdd = canRun('save-weld', {}), canEdit = canRun('save-weld', { weldId: 'x' }), canOpen = canEdit || NDT_TYPES.some(type => canRun('inspection-upload', { type })), canMass = canRun('mass-edit-welds'), canDelete = canRecord('welds', 'delete');
   async function toggleDeleted() { setShowDeleted(value => !value); setSelected([]); try { await refresh(); } catch { /* the workspace shows its own connection error */ } }
+  async function updateCharge(weld: Row, side: 1 | 2, value: string) {
+    if (savingCharge || frozen(weld)) return;
+    const reason = ndtLocks.get(weld.id)?.locked || ndtOrPwhtInProgress(data.requests, weld.id);
+    const note = reason ? editReason(window.prompt('Reason for changing the charge number') || '') : '';
+    if (reason && !note) return;
+    setSavingCharge(true);
+    try {
+      await post('/actions/save-weld', { isoId: iso.id, weldId: weld.id, expectedVersion: weld._version,
+        ...inlineChargeSelection(weld, value, side, data.certificates), ...(note ? { note } : {}) });
+      await refresh();
+    } catch (failure) { notify(errorMessage(failure), 'warning'); }
+    finally { setSavingCharge(false); }
+  }
   const sideCells = (weld: Row, side: 1 | 2) => {
     const summary = sideOf(weld, side), text = sideCellTexts(summary);
-    return <><td className="tabular">{text.index}</td><td className="tabular weld-wrap">{text.charge}</td><td className={`weld-material ${summary.kind}`}><span className="weld-clamp" title={text.material}>{text.material}</span></td></>;
+    const editable = !showDeleted && canEdit && canRecord('certifications') && !frozen(weld)
+      && !specialWeldHidden(nonWeldCode(weld.weldNo), 'edit').has(`chargeNo${side}`);
+    const offered = editable && wpsValidation(data.site) ? chargesForWelders(data.offered, WELDERS.map(name => str(weld[name])),
+      data.wps.get(str(weld.wpsId)), rows.welder_certificates, str(weld.date) || todayText(),
+      c => diameterSizeMm(data.diameters.get(str(c.diameterId)))) : data.offered;
+    return <><td className="tabular">{text.index}</td><td className="tabular weld-wrap">
+      {editable ? <span style={{position:'relative',display:'block',color:'var(--accent)'}} onClick={event => event.stopPropagation()}>
+        {text.charge} ▾
+        <select style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}}
+          aria-label={`Chg.No. ${side} weld ${weld.weldNo}`} disabled={savingCharge} value={chargeValue(weld, side)}
+          onChange={event => void updateCharge(weld, side, event.target.value)}>
+          <option value="">-------</option>
+          {chargeOptions(data, str(weld[`certificate${side}Id`]), 'edit', diameterRowSize(data.diameters.get(str(weld.diameterId))), offered)
+            .map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+        </select>
+      </span> : text.charge}</td><td className={`weld-material ${summary.kind}`}><span className="weld-clamp" title={text.material}>{text.material}</span></td></>;
   };
   const readable = canRecord('welds');
   const inspectionItem = (key: string) => inspectionMenu.find(item => item.key === key);

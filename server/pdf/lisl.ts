@@ -1,3 +1,4 @@
+import { documentLogoHeight } from '../../shared/pdf-company.ts';
 import { box, columns, GREY_FILL, GREY_LINE, imageBlock, labelValueGrid, lineHeight, spacer, stack, textBlock, type Block, type Cell, type EmbeddedImage, type Canvas, type PdfBuilder, type PageSetup, type TableSpec } from './engine.ts';
 import { renderDocument } from './document.ts';
 import type { CompanyForDocuments } from './company.ts';
@@ -57,8 +58,8 @@ const companyBlock = (company: CompanyForDocuments['company']): Block => stack([
 export async function lislReportHeader(pdf: PdfBuilder, title: string, data: LislHeaderData, company: CompanyForDocuments | null): Promise<Block> {
   const logo = company?.logo ? await pdf.embedImage(company.logo) : null;
   const titleBlock = textBlock(title, { size: 13, font: 'bold' });
-  const logoHeight = (company?.company.logoHeightMm ?? 18) * MM;
-  const top = logo ? columns([{ block: titleBlock, width: { fill: 1 } }, { block: imageBlock(logo, 170, logoHeight, 'right'), width: 170 }]) : titleBlock;
+  const logoHeight = documentLogoHeight(company?.company.logoHeightMm) * MM;
+  const top = logo ? columns([{ block: titleBlock, width: { fill: 1 } }, { block: imageBlock(logo, 75, logoHeight, 'right'), width: 75 }]) : titleBlock;
   const client = labelValueGrid(lislClientBlock(data), { columns: 1, labelShare: 0.3, size: 7.5 });
   const parties = company ? columns([{ block: client, width: { fill: 1 } }, { block: companyBlock(company.company), width: { fill: 1 } }], 14) : client;
   const drawing = labelValueGrid(lislIsoBox(data), { columns: 3, size: 7.5, labelShare: 0.42 });

@@ -12,7 +12,7 @@ import { passwordHash } from '../server/auth.ts';
 import { HOSTED_RELEASE_PROFILE, availabilityFor, type ReleaseProfile } from '../shared/release.ts';
 import { canAction } from '../shared/permissions.ts';
 import {
-  certificateErrors, certificateMaterialText, certificatesForProject, chargeSelection, chargeValue, dropWeld, isSideValue, lockContext, missingMandatoryFields,
+  certificateErrors, certificateMaterialText, certificatesForProject, inlineChargeSelection, chargeSelection, chargeValue, dropWeld, isSideValue, lockContext, missingMandatoryFields,
   moveWeld, neighbourOf, normalizedNdtPercent, orderedWelds, planWeldRange, readMassEdit, sideSummary, typeAbbreviation, weldDiameterText, weldLock, weldLocation, weldNumberStyle,
   welderQualifiedForWps, welderWpsErrors,
   MASS_EDIT_FIELDS, MASS_EDIT_MANDATORY_MESSAGE, WELD_OPTIONS_MENU, locationTooltip, massEditLabels, massEditMissingFields, orderFailureMessage, sideCellTexts, stampOptionLabel,
@@ -271,8 +271,8 @@ test('charge numbers: 13 fixed part placeholders, disabled certificates, the ref
   assert.equal(certificateLabel(good, lookups), '11111 / 1/2" / 40 / Pipe / A106 Gr B / 7633186631');
   assert.equal(certificateLabel(unaccepted, lookups), '564321 / 1" / 40 /  /  / ', 'empty parts keep their place');
   const add = chargeOptionList([good, unaccepted], 'add', lookups), edit = chargeOptionList([good, unaccepted], 'edit', lookups);
-  assert.deepEqual(add.map(option => option.value), ['c1', 'c2', ...SIDE_VALUES], 'Add weld and Mass edit: certificates first');
-  assert.deepEqual(edit.map(option => option.value), [...SIDE_VALUES, 'c1', 'c2'], 'Edit weld: the fixed values first');
+  assert.deepEqual(add.map(option => option.value), ['c1', 'c2', 'CONN ISO', 'EXISTING'], 'Add weld and Mass edit: certificates first');
+  assert.deepEqual(edit.map(option => option.value), ['CONN ISO', 'EXISTING', 'c1', 'c2'], 'Edit weld: the fixed values first');
   // weld-iso-welds-029 / scn-SC-D2: a certificate that is not Controlled + Accepted is offered disabled.
   assert.deepEqual(add.filter(option => option.disabled).map(option => option.value), ['c2']);
   assert.equal(certificateSelectable(good), true); assert.equal(certificateSelectable(unaccepted), false); assert.equal(certificateSelectable(row('c3', { accepted: true })), false);
@@ -400,6 +400,22 @@ test('save-weld creates a weld at the end of the table and enforces mandatory fi
   assert.equal(result.status, 422); assert.equal(result.body.fields.certificate1Id, 'This certificate is not linked to the project.');
   assert.equal((await f.act('save-weld', { ...complete, weldNo: 'W043', chargeNo1: 'H-1043', certificate1Id: 'cert-h1043' })).status, 201, 'a certificate linked to the project');
   assert.equal((await f.act('save-weld', { ...complete, isoId: 'iso-5', weldNo: 'W091', ...foreign, diameterId: 'diameter-9' })).status, 201, 'the setting is off on Riverside');
+});
+
+test('inline LISL charge updates one side of a new weld at a time', async t => {
+  const f = await fixture(t);
+  const created = await f.act('save-weld', { isoId: 'iso-1', weldNo: 'W045' });
+  const id = created.body.record.id;
+  for (const side of [1, 2] as const) {
+    const weld = f.store.get('welds', id);
+    const selection = inlineChargeSelection(weld, 'cert-h1043', side, f.store.list('certifications'));
+    const result = await f.act('save-weld', { weldId: id, isoId: 'iso-1', expectedVersion: weld._version, ...selection });
+    assert.equal(result.status, 201, JSON.stringify(result.body));
+    const updated = f.store.get('welds', id);
+    assert.equal(updated[`chargeNo${side}`], 'H-1043');
+    assert.equal(updated[`material${side}Id`], 'material-2');
+    assert.equal(updated.certificate1Id, 'cert-h1043');
+  }
 });
 
 test('save-weld edits send only changed fields, clears the NDT percent when it stops applying and refuses a tracer change on edit', async t => {
@@ -944,7 +960,7 @@ test('charge lists after Dia.: certificates of the diameter first, each group in
   assert.deepEqual(sortChargesForDia(list, '', lookups).map(c => c.id), ['c2', 'c4', 'u2'], 'no diameter: the order stays');
   const add = chargeOptionList(list, 'add', lookups, '4').map(option => option.value);
   assert.deepEqual(add.slice(0, 3), ['c4', 'c2', 'u2']); assert.equal(add[3], 'CONN ISO');
-  assert.deepEqual(chargeOptionList(list, 'edit', lookups, '4').map(option => option.value).slice(0, 3), ['CONN ISO', 'EXISTING', '1 / Pipe']);
+  assert.deepEqual(chargeOptionList(list, 'edit', lookups, '4').map(option => option.value).slice(0, 3), ['CONN ISO', 'EXISTING', 'c4']);
   assert.equal(chargeOptionList(list, 'edit', lookups, '4').map(option => option.value).indexOf('c4') < chargeOptionList(list, 'edit', lookups, '4').map(option => option.value).indexOf('c2'), true);
 });
 

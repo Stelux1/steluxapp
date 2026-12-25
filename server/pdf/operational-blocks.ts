@@ -1,3 +1,4 @@
+import { documentLogoHeight } from '../../shared/pdf-company.ts';
 import { PdfBuilder, box, columns, GREY_FILL, GREY_LINE, imageBlock, labelValueGrid, lineHeight, spacer, stack, textBlock, type Block, type Canvas, type EmbeddedImage, type Layout, type PageSetup, type TableSpec } from './engine.ts';
 import { generationStamp } from './document.ts';
 import type { CompanyForDocuments } from './company.ts';
@@ -59,9 +60,9 @@ export interface HeaderInput {
 /** Page header of every operational document: title with the logo at the right, parties (project left, company right), grey box. */
 export async function documentHeader(pdf: PdfBuilder, input: HeaderInput): Promise<Block> {
   const logo = input.company?.logo ? await pdf.embedImage(input.company.logo) : null;
-  const logoHeight = (input.company?.company.logoHeightMm ?? 18) * MM;
+  const logoHeight = documentLogoHeight(input.company?.company.logoHeightMm) * MM;
   const titleBlock = stack([textBlock(input.title, { size: 13, font: 'bold' }), ...(input.subtitle ? [textBlock(input.subtitle, { size: 8, color: 0.25 })] : [])]);
-  const top = logo ? columns([{ block: titleBlock, width: { fill: 1 } }, { block: imageBlock(logo, 170, logoHeight, 'right'), width: 170 }]) : titleBlock;
+  const top = logo ? columns([{ block: titleBlock, width: { fill: 1 } }, { block: imageBlock(logo, 75, logoHeight, 'right'), width: 75 }]) : titleBlock;
   const left = input.left.length ? labelValueGrid(input.left, { columns: 1, labelShare: 0.3, size: 7.5 }) : null;
   const parties = left && input.company ? columns([{ block: left, width: { fill: 1 } }, { block: companyBlock(input.company.company), width: { fill: 1 } }], 14) : left ?? (input.company ? companyBlock(input.company.company) : null);
   return stack([top, ...(parties ? [spacer(5), parties] : []), ...(input.box?.length ? [spacer(5), box(labelValueGrid(input.box, { columns: input.boxColumns ?? 3, size: 7.5, labelShare: 0.42 }), { fill: GREY_FILL, stroke: GREY_LINE, padding: 4 })] : []), spacer(6)]);

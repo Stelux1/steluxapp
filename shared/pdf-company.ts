@@ -31,6 +31,8 @@ export function companyFromRow(row?: Row | null): CompanyData | null {
  * The logo sizing of the Company data form, in pixels (reference: Logo max height 32 to 400, padding top / bottom 0 to 200). It
  * applies on the application selector; the document logo keeps its own height in millimetres (`logoHeight`).
  */
+// Older company rows used an oversized 18 mm default.
+export const documentLogoHeight = (height: unknown) => Number(height) >= 5 && Number(height) <= 8 ? Number(height) : 7;
 export const LOGO_PX = { maxHeight: { min: 32, max: 400, default: 286 }, padding: { min: 0, max: 200, default: 16 } };
 export interface LogoSizing { maxHeight: number; paddingTop: number; paddingBottom: number }
 const clamp = (value: unknown, range: { min: number; max: number; default: number }) => { const number = Number(value); return value === '' || value === null || value === undefined || !Number.isFinite(number) ? range.default : Math.round(Math.min(Math.max(number, range.min), range.max)); };

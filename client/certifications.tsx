@@ -89,10 +89,25 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
   const hasPdf = record ? certificateHasPdf(rows, record.id) : false; const pdfRequired = !hasPdf && canRecord('certifications', 'import');
   const pdfProblem = () => { if (!pdfRequired || file && /\.pdf$/i.test(file.name)) return ''; return file ? 'Choose a PDF file.' : 'Attach the certificate as a PDF.'; };
   const change = (name: string, value: unknown) => setValues(current => ({ ...current, [name]: value }));
-  function chooseMaterial(value: string) {
+  const [open, setOpen] = useState(false), [highlight, setHighlight] = useState(0);
+  const matches = useMemo(() => {
+    if (!open) return [];
+    const words = materialText.trim().toLowerCase().split(/\s+/);
+    return materials.filter(row => {
+      const label = [materialOption(row), row.materialGroup, row.part, row.type, row.dia, row.lbs].join(' ').toLowerCase();
+      return words.every(word => label.includes(word));
+    });
+  }, [open, materials, materialText]);
+  const options = matches.slice(0, 50);
+  function selectMaterial(row: Row) {
+    chooseMaterial(materialOption(row), row);
+    setOpen(false);
+  }
+  function chooseMaterial(value: string, selected?: Row) {
+    setProblems(previous => ({ ...previous, materialId: '' }));
     setMaterialText(value);
     const wanted = value.trim().toLowerCase();
-    const found = wanted ? materials.filter(row => materialOption(row).toLowerCase() === wanted || text(row.materialNo).toLowerCase() === wanted || text(row.articleNo).toLowerCase() === wanted) : [];
+    const found = selected ? [selected] : wanted ? materials.filter(row => materialOption(row).toLowerCase() === wanted || text(row.materialNo).toLowerCase() === wanted || text(row.articleNo).toLowerCase() === wanted) : [];
     if (!wanted) { change('materialId', ''); return; }
     if (found.length !== 1) { change('materialId', ''); return; }
     // The reference fills Material part and Type of material from the chosen material.
@@ -153,8 +168,26 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
             <button type="button" className="text-link" onClick={() => setChanging(true)}>Change</button>
           </div> : field.name === 'materialId' ? <div key={field.name} className="field">
             <label htmlFor={`cert-material-${id}`}>{materialField?.label || 'Material'}</label>
-            <input id={`cert-material-${id}`} type="text" list={listId} placeholder="Choose Material from DB" autoComplete="off" value={materialText} aria-invalid={Boolean(problems.materialId)} aria-describedby={problems.materialId ? `cert-material-${id}-error` : `cert-material-${id}-hint`} onChange={event => chooseMaterial(event.target.value)}/>
-            <datalist id={listId}>{materials.filter(row => !materialText || materialOption(row).toLowerCase().includes(materialText.toLowerCase())).slice(0,100).map(row => <option key={row.id} value={materialOption(row)}/>)}</datalist>
+            <input id={`cert-material-${id}`} type="text" role="combobox" aria-controls={listId} aria-expanded={open}
+              aria-autocomplete="list" aria-activedescendant={options[highlight] ? listId + highlight : undefined}
+              placeholder="Choose Material from DB" autoComplete="off" value={materialText} aria-invalid={Boolean(problems.materialId)}
+              onFocus={() => { setHighlight(0); setOpen(true); }} onBlur={() => setOpen(false)}
+              onChange={event => { setOpen(true); setHighlight(0); chooseMaterial(event.target.value); }}
+              onKeyDown={event => {
+                if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); }
+                if (event.key === 'Enter' && open) { event.preventDefault(); if (options[highlight]) selectMaterial(options[highlight]); }
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault(); setOpen(true);
+                  const next = Math.max(0, Math.min(options.length - 1, highlight + (event.key === 'ArrowDown' ? 1 : -1)));
+                  setHighlight(next); document.getElementById(listId + next)?.scrollIntoView({block:'nearest'});
+                }
+              }}/>
+            {open && <><small>{matches.length > 50 ? `First 50 of ${matches.length} · Type more to narrow` : `${matches.length} matches`}</small>
+              <div id={listId} className="mto-choice-list" role="listbox" aria-label="Matching materials" key={materialText}>
+                {options.map((row,index) => <button key={row.id} type="button" role="option" id={listId + index}
+                  tabIndex={-1} aria-selected={index === highlight} className={index === highlight ? 'is-active' : undefined}
+                  onMouseDown={event => event.preventDefault()} onClick={() => selectMaterial(row)}>{materialOption(row)}</button>)}
+              </div></>}
             {chosenMaterial && !chosenMaterial._version && <small>{[chosenMaterial.part,chosenMaterial.type,chosenMaterial.dia,chosenMaterial.lbs].filter(Boolean).join(' · ')}</small>}
             {problems.materialId ? <small id={`cert-material-${id}-error`} className="field-error">{problems.materialId}</small> : <small id={`cert-material-${id}-hint`} className="cert-material-hint">Type a material number; Material part and Type of material are filled from it.</small>}
           </div> : field.name === 'diameterId' ? <label className="field" key={field.name}>

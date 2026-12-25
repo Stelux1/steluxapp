@@ -3,7 +3,7 @@ import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertCircle, ArrowUpDown, ChevronDown, Download, History, Loader2, Pencil, Plus, Trash2, Truck, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Row } from '../shared/types.ts';
-import { materialRecord } from '../shared/materials.ts';
+import { availableInventory, isoOutstanding, materialIdentity, materialRecord } from '../shared/materials.ts';
 import { ADD_MATERIAL_DIALOG, ISO_IMPORT_COLUMNS, ISO_MATERIAL_PAGE_SIZE, ISO_MATERIAL_PAGE_SIZES, NO_REVISION_CHANGES, PILOT_MATERIAL_RULES, SET_TYPE_DIALOG, chargeNumberOptions, formatMaterialStatus, inventoryLevel, inventoryTooltip, isoMaterialDeleteRefusal, isoMaterialInputErrors, isoRevisions, listIsoMaterials, materialLineStatuses, materialStatus, materialStatusByRevision, materialsOfGroup, orderDetails, revisionLabel, type IsoImportRow, type MaterialInputOptions, type MaterialLineStatus } from '../shared/mto-materials.ts';
 import { RESOURCE_MAP } from './catalog.ts';
 import { activeRows, useWorkspace } from './context.tsx';
@@ -204,6 +204,7 @@ export function IsoMaterialsPanel({ iso, onAttachments, onAudit, onPhase }: Pane
   const lines = activeRows(rows, 'iso_materials').filter(line => line.isoId === iso.id);
   // Ord.? / Inv. / Picked need the orders, stock and pick lists the account may read; otherwise the columns show a dash.
   const executionVisible = ['orders', 'order_lines', 'stock', 'picklists'].every(key => canRecord(key));
+  const needs = useMemo(() => executionVisible ? isoOutstanding(rows, iso.id) : new Map<string,number>(), [rows, iso.id, executionVisible]);
   const statuses = useMemo(() => executionVisible ? materialLineStatuses(rows, iso.id) : new Map<string, MaterialLineStatus>(), [rows, iso.id, executionVisible]);
   const status = useMemo(() => executionVisible ? materialStatus(iso, rows) : null, [rows, iso, executionVisible]);
   const listed = useMemo(() => listIsoMaterials(lines, rows, statuses, { phaseId: typeFilter, query }), [lines, rows, statuses, typeFilter, query]);
@@ -236,7 +237,8 @@ export function IsoMaterialsPanel({ iso, onAttachments, onAudit, onPhase }: Pane
           <td>{line.phaseId ? label('operation_phases', line.phaseId) : '—'}</td>
           <td className="number-cell"><button className="record-link" aria-label={`Quantity log of ${name}`} onClick={() => setLog(line.id)}>{formatNumber(line.quantity, 3)}</button></td><td>{text(line.uom) || text(material.uom) || '—'}</td>
           <td>{!state ? '—' : state.hasOrder && state.orderId ? <Link className="text-link" to={`/materials/order-archive?order=${encodeURIComponent(state.orderId)}`} target="_blank" rel="noopener" title={`Ord. No.: ${state.orderNo}`}>Yes</Link> : <Badge color={state.hasOrder ? 'green' : 'amber'}>{state.hasOrder ? 'Yes' : 'No'}</Badge>}</td>
-          <td className="number-cell">{state ? <InventoryTruck state={state} name={name} onOpen={() => setDetails(line.id)}/> : '—'}</td><td className="number-cell">{state ? formatNumber(state.picked, 3) : '—'}</td>
+          <td className="number-cell">{state ? <><InventoryTruck state={state} name={name} onOpen={() => setDetails(line.id)}/>
+            <StockComparison available={state.inventory} needed={needs.get(materialIdentity(line)) || 0} unit={unitOf(line.uom || material.uom)}/></> : '—'}</td><td className="number-cell">{state ? formatNumber(state.picked, 3) : '—'}</td>
           <td className="actions-cell"><button className="icon-btn" aria-label={`Edit ${name}`} title="Edit" disabled={!canRecord('iso_materials', 'edit', line) || !canRun('edit-iso-material')} onClick={() => setEditing(line)}><Pencil size={16}/></button><button className="icon-btn" aria-label={`Delete ${name}`} title={refusal || 'Delete'} disabled={Boolean(refusal) || !canRecord('iso_materials', 'delete', line) || !canDelete} onClick={() => setDeleting(line)}><Trash2 size={16}/></button></td>
           <td className="select-cell"><input type="checkbox" aria-label={`Select ${name}`} checked={selected.includes(line.id)} onChange={event => toggle(line.id, event.target.checked)}/></td>
         </tr>;
@@ -272,10 +274,11 @@ function ReadOnly({ label, value }: { label: string; value: string }) {
 /** A search box over a list of choices (the reference's group and material lists): type to narrow, click one to choose it. */
 function SearchChoice({ label, placeholder, empty, options, value, onChange, error, required }: { label: string; placeholder: string; empty: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void; error?: string; required?: boolean }) {
   const id = useId(), [query, setQuery] = useState('');
-  const matching = options.filter(option => option.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const terms = query.trim().toLowerCase().split(/\s+/);
+  const matching = options.filter(option => terms.every(term => option.label.toLowerCase().includes(term)));
   return <div className="field full-width"><label htmlFor={id}>{label}{required && <span className="required"> *</span>}</label>
     <input id={id} type="search" autoComplete="off" placeholder={placeholder} value={query} onChange={event => setQuery(event.target.value)} aria-describedby={error ? `${id}-error` : undefined}/>
-    <div className="mto-choice-list" role="listbox" aria-label={label}>{matching.map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} className={option.value === value ? 'is-active' : undefined} onClick={() => onChange(option.value)}>{option.label}</button>)}{!matching.length && <p className="muted">{empty}</p>}</div>
+    <div className="mto-choice-list" role="listbox" aria-label={label}>{matching.length > 50 && <small>First 50 of {matching.length} · Type more to narrow</small>}{matching.slice(0,50).map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} className={option.value === value ? 'is-active' : undefined} onClick={() => onChange(option.value)}>{option.label}</button>)}{!matching.length && <p className="muted">{empty}</p>}</div>
     {error && <small id={`${id}-error`} className="field-error">{error}</small>}</div>;
 }
 
@@ -320,6 +323,12 @@ function useSiteMaterials(iso: Row): Row[] {
   return useStandardMaterials(useMemo(() => materialsOnSite(activeRows(rows, 'materials'), site, allRows.catalog_sites), [rows, allRows.catalog_sites, site]));
 }
 
+const unitOf = (value: unknown) => text(value).toLowerCase().replace(/^(ea|pc|pcs)$/, 'pcs');
+function StockComparison({available, needed, unit}: {available:number; needed:number; unit:string}) {
+  const missing = Math.max(0, needed - available);
+  return <small style={{display:'block'}}>Available {formatNumber(available,3)} {unit} · ISO needs {formatNumber(needed,3)} {unit}
+    {missing > 0 ? <strong> · Short {formatNumber(missing,3)} {unit}</strong> : needed > 0 ? ' · In stock' : ''}</small>;
+}
 function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) {
   const { rows } = useWorkspace(); const { error, fields, busy, submit } = useAddMaterial(iso, onClose); const rules = useInputRules(iso);
   const saved = useMemo(readSaved, []);
@@ -329,14 +338,26 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   const startGroup = saved.group && groups.includes(saved.group) ? saved.group : '';
   const [group, setGroup] = useState(startGroup), [materialId, setMaterialId] = useState(() => firstOf(startGroup)), [quantity, setQuantity] = useState<number | ''>(() => saved.quantity ? Number(saved.quantity) : '');
   const [revisionId, setRevision] = useState(revisions[0]?.value ?? ''), [phaseId, setPhase] = useState(() => phases.some(phase => phase.value === saved.phaseId) ? saved.phaseId! : phases[0]?.value ?? '');
-  const inGroup = materialsOfGroup(materials, group), chosen = inGroup.find(item => item.id === materialId), phase = phases.find(item => item.value === phaseId);
+  const { canRecord } = useWorkspace();
+  const selected = materials.find(row => row.id === materialId);
+  const unit = unitOf(selected?.uom);
+  const site = text(rows.projects?.find(project => project.id === iso.projectId)?.siteId);
+  const inventory = useMemo(() => availableInventory(rows), [rows]);
+  const needs = useMemo(() => isoOutstanding(rows, iso.id), [rows, iso.id]);
+  const inGroup = materials.filter(row => !group || row.materialGroup === group).map(row => ({id: row.id,
+    label: [row.materialNo, row.articleNo, row.description, unitOf(row.uom)].filter(Boolean).join(' — ')})), chosen = inGroup.find(item => item.id === materialId), phase = phases.find(item => item.value === phaseId);
   return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ group, phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialGroup: group, materialId, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
     <div className="full-width mto-selected" role="status">{group ? <>Selected Material Group: <strong>{group}</strong> · Material: <strong>{chosen?.label ?? '—'}</strong> · Type: <strong>{phase?.label ?? '—'}</strong></> : 'Nothing selected yet'}</div>
-    <FieldInput field={{ name: 'quantity', label: 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
+    <FieldInput field={{ name: 'quantity', label: unit ? `Quantity (${unit})` : 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
     <Choice label="Revision" value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     <Choice label="Type" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
     <SearchChoice label="Material group" placeholder="Search material group" empty="No material groups found." options={groups.map(value => ({ value, label: value }))} value={group} onChange={value => { setGroup(value); setMaterialId(firstOf(value)); }} error={fields.materialGroup} required/>
-    <SearchChoice label="Material" placeholder="Search material" empty={group ? 'No materials found.' : 'Choose a material group first.'} options={inGroup.map(item => ({ value: item.id, label: item.label }))} value={materialId} onChange={setMaterialId} error={fields.materialId} required/>
+    {group && <button type="button" className="text-link" onClick={() => { setGroup(''); setMaterialId(''); }}>Search all groups</button>}
+    <SearchChoice key={group} label="Material" placeholder="Search material" empty="No materials found." options={inGroup.map(item => ({ value: item.id, label: item.label }))} value={materialId} onChange={id => { setMaterialId(id); setGroup(text(materials.find(row => row.id === id)?.materialGroup)); }} error={fields.materialId} required/>
+    {selected && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
+      <StockComparison available={Math.max(0,inventory.get(site+'|catalog:'+materialId) || 0)}
+        needed={(needs.get('catalog:'+materialId) || 0) + Math.max(0,Number(quantity) || 0)} unit={unit}/>
+    </div>}
   </Form>;
 }
 

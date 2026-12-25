@@ -1,3 +1,4 @@
+import { documentLogoHeight } from '../../shared/pdf-company.ts';
 import { columns, imageBlock, spacer, stack, textBlock, type Block, type Canvas, type PageSetup, type PdfBuilder, type TableSpec } from './engine.ts';
 import { renderDocument } from './document.ts';
 import type { CompanyForDocuments } from './company.ts';
@@ -88,9 +89,9 @@ export async function issPdf(input: IssPdfInput) {
     page: PAGE, title, generatedAt: input.generatedAt,
     async layout(pdf: PdfBuilder) {
       const logo = company?.logo ? await pdf.embedImage(company.logo) : null;
-      const logoHeight = Math.min((company?.company.logoHeightMm ?? 18) * MM, 34);
+      const logoHeight = Math.min(documentLogoHeight(company?.company.logoHeightMm) * MM, 34);
       const heading = stack([textBlock('Prüfzusammenfassung', { size: 13, font: 'bold' }), textBlock('Inspection Summary Sheet', { size: 9.5, font: 'italic' })]);
-      const top = logo ? columns([{ block: heading, width: { fill: 1 } }, { block: imageBlock(logo, 170, logoHeight, 'right'), width: 170 }]) : heading;
+      const top = logo ? columns([{ block: heading, width: { fill: 1 } }, { block: imageBlock(logo, 75, logoHeight, 'right'), width: 75 }]) : heading;
       let page = 0;
       const compose = (n: number) => stack([top, spacer(5), infoGrid(headerItems(model, n, total), 4), spacer(6)]);
       const header: Block = { height: (width, metrics) => compose(1).height(width, metrics), draw(canvas, x, y, width) { page++; compose(page).draw(canvas, x, y, width); } };

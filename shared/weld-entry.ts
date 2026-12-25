@@ -527,11 +527,11 @@ export function chargeDetails(certificate: Values | null | undefined, lookups: C
 }
 export interface ChargeOption { value: string; label: string; disabled?: boolean; }
 /**
- * A charge number list. Add weld and Mass edit: the certificates, then CONN ISO, EXISTING and the 13 placeholders;
+ * A charge number list. Add weld and Mass edit: the certificates, then CONN ISO and EXISTING;
  * Edit weld: the fixed values first. Certificates that are not Controlled + Accepted are offered disabled.
  */
 export function chargeOptionList(certificates: Values[], mode: 'add' | 'edit', lookups: CertificateLookups = {}, diameterSize = ''): ChargeOption[] {
-  const fixed = SIDE_VALUES.map(value => ({ value: value as string, label: value as string }));
+  const fixed = ['CONN ISO', 'EXISTING'].map(value => ({ value: value as string, label: value as string }));
   const certs = sortChargesForDia(certificates, diameterSize, lookups).map(row => ({ value: text(row.id), label: certificateLabel(row, lookups), ...(certificateSelectable(row) ? {} : { disabled: true }) }));
   return mode === 'edit' ? [...fixed, ...certs] : [...certs, ...fixed];
 }
@@ -885,6 +885,12 @@ export function chargeSelection(value: string, side: 1 | 2, certificates: Row[])
   const certificate = certificates.find(row => row.id === value);
   if (!certificate) return { [`chargeNo${side}`]: '', [`certificate${side}Id`]: '', [`material${side}Id`]: '' };
   return { [`chargeNo${side}`]: text(certificate.chargeNo), [`certificate${side}Id`]: certificate.id, [`material${side}Id`]: text(certificate.materialId) };
+}
+export function inlineChargeSelection(weld: Values, value: string, side: 1 | 2, certificates: Row[]): Values {
+  const patch = chargeSelection(value, side, certificates);
+  const certificate = certificates.find(row => row.id === patch[`certificate${side}Id`]);
+  if (!weld.diameterId && weld.lengthMode !== 'Length in mm' && certificate?.diameterId) patch.diameterId = certificate.diameterId;
+  return patch;
 }
 /** The select value of a side: certificate id, EXISTING / CONN ISO, or empty. */
 export const chargeValue = (weld: Values, side: 1 | 2) => isSideValue(weld[`chargeNo${side}`]) ? text(weld[`chargeNo${side}`]) : text(weld[`certificate${side}Id`]);
