@@ -44,6 +44,7 @@ export function AddRevisionDialog({ iso, kind, onClose }: { iso: Row; kind: stri
     try {
       const body = new FormData();
       body.set('isoId', iso.id); body.set('type', kind); body.set('revNo', number); body.set('date', new Date().toISOString().slice(0, 10)); body.set('comment', comment.trim());
+      if (number === current) body.set('replaceCurrent', 'yes');
       if (file) body.set('file', file);
       await api('/revisions', { method: 'POST', body });
       await refresh(); notify(`${kind === 'ISO' ? 'Revision' : `${kind} revision`} ${number} added${file ? ' with its file' : ''}.`); onClose();

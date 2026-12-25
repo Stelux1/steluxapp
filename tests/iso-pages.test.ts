@@ -311,6 +311,7 @@ test('Add rev accepts a replacement ISO PDF with the same number and preserves h
   for (const name of ['original.pdf', 'correction.pdf']) {
     const form = new FormData();
     form.set('isoId', isoId); form.set('type', 'ISO'); form.set('revNo', '27');
+    if (name === 'correction.pdf') form.set('replaceCurrent', 'yes');
     form.set('file', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), name);
     const response = await f.request('/api/revisions', 'POST', form);
     assert.equal(response.status, 201, await response.text());
