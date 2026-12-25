@@ -2,7 +2,7 @@ import { PDFDocument } from 'pdf-lib';
 import type { CompanyForDocuments } from './company.ts';
 import { A4_PORTRAIT, documentHeader, heading, noteBlock, plainTable, renderOperational, signatureBlock, type Step } from './operational-blocks.ts';
 import { labelValueGrid } from './engine.ts';
-import { loadUploaded } from './iso-book.ts';
+import { loadUploaded, renderCover } from './iso-book.ts';
 import { HYDROTEST_ISO_COLUMNS, HYDROTEST_SPOOL_COLUMNS, hydrotestIsoCells, pressureTestSignatures, type HydrotestDocumentModel } from '../../shared/pdf-documents.ts';
 import type { Row } from '../../shared/types.ts';
 
@@ -52,8 +52,20 @@ export async function hydrotestPdf(input: HydrotestPdfInput): Promise<{ bytes: U
     },
   });
   const units = loaded.flatMap(entry => 'unit' in entry.result ? [entry.result.unit] : []);
-  if (!units.length) return plan;
-  const out = await PDFDocument.load(plan.bytes);
+  const report = await PDFDocument.load(plan.bytes);
+  const parts = [{ name: 'Pressure Test Plan', pages: report.getPageCount() }, ...units];
+  let from = 1 + Math.ceil(parts.length / 11);
+  const cover = await renderCover({
+    project: model.context.project, client: model.context.client, brand: company, now: input.generatedAt,
+    testPackage: {system: system || 'Test package', record: text(request.recordNo), plan: text(model.plan), spools: model.spools.length},
+    isometrics: [], single: false, preparedBy: '',
+  }, parts.map((part,i) => {
+    const entry = {no:i+1,part:part.name,isoNo:'',content:part.name,from,pages:part.pages};
+    from += part.pages;
+    return entry;
+  }));
+  const out = await PDFDocument.load(cover.bytes);
+  for (const page of await out.copyPages(report,report.getPageIndices())) out.addPage(page);
   for (const unit of units) for (const page of await out.copyPages(unit.doc, unit.doc.getPageIndices())) out.addPage(page);
   return { bytes: await out.save(), layout: plan.layout };
 }

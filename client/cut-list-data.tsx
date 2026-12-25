@@ -10,7 +10,7 @@ import { useWorkspace } from './context.tsx';
 
 const EMPTY_FILTERS = { projectId: '', isoId: '', section: '' };
 const PAGE_SIZE = 50;
-const COLUMNS = ['Sub-project', 'ISO', 'Revision', 'Line', 'SPOOL SECTION', 'DIA', 'Material', 'SCH / WT', 'Total length', 'Bevel', 'Extra length', 'Fit 1', 'Fit 2', 'Take-off 1', 'Take-off 2', 'Pastuk length', 'Pieces'];
+const COLUMNS = ['Sub-project', 'ISO', 'Revision', 'Line', 'SPOOL SECTION', 'DIA', 'Material', 'SCH / WT', 'Total length', 'BEVEL [pcs]', 'Extra length', 'Fit 1', 'Fit 2', 'Take-off 1', 'Take-off 2', 'SECTION LENGTH [mm]', 'Pieces'];
 const text = (value: unknown) => String(value ?? '').trim();
 const lengthCell = (value: unknown) => text(value) ? formatLength(Number(value)) : '';
 const choices = (records: (Row | undefined)[]) => Array.from(new Map(records.flatMap(row => row ? [[row.id, row] as const] : [])).values());
@@ -62,7 +62,7 @@ export function CutListDataPage() {
             const cells = [
               text(project.internnumber), <Link className="record-link" to={cutListSourcePath(entry)}>{text(iso.isoNo)}</Link>,
               revisionLabel(revision?.revNo ?? 0), text(line.name), sectionName(entry), text(line.dia), text(line.material),
-              text(line.schedule), lengthCell(line.totalLength), lengthCell(line.bevel), lengthCell(line.extraLength),
+              text(line.schedule), lengthCell(line.totalLength), text(line.bevel), lengthCell(line.extraLength),
               text(fittings.get(fit1)?.code), text(fittings.get(fit2)?.code),
               fit1 && formatLength(takeoffs[0]), fit2 && formatLength(takeoffs[1]), formatLength(length), String(line.quantity || 1),
             ];

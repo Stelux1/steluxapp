@@ -16,7 +16,7 @@ const ACTION_LABELS = { edit: 'changed', add: 'added', delete: 'deleted', restor
  */
 export function cutListPdf(input: { snapshot: RevisionSnapshot; company: CompanyForDocuments | null; generatedAt: Date; amendment?: number }) {
   const { snapshot, company, amendment = 0 } = input;
-  const rows = snapshot.lines.map(line => [snapshot.isoNo, line.spool, line.dia, line.schedule, formatLength(line.lengthMm) + (line.quantity > 1 ? ` × ${line.quantity}` : ''), line.bevel === null ? '' : formatLength(line.bevel), line.material, '', '']);
+  const rows = snapshot.lines.map(line => [snapshot.isoNo, line.spool, line.dia, line.schedule, formatLength(line.lengthMm) + (line.quantity > 1 ? ` × ${line.quantity}` : ''), line.bevel === null ? '' : String(line.bevel), line.material, '', '']);
   return renderOperational({
     page: A4_PORTRAIT, title: `Cut list ${snapshot.isoNo} ${snapshot.revision}`, generatedAt: input.generatedAt,
     async layout(pdf) {

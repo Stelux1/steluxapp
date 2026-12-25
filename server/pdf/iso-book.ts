@@ -150,8 +150,10 @@ export async function collectChunks(environment: BookEnvironment, plans: PartPla
 // ----- cover, table of contents and the "not included" page -----------------------------------------------------------
 
 export interface CoverModel {
+  testPackage?: { system: string; record: string; plan: string; spools: number };
+  brand?: import('./company.ts').CompanyForDocuments | null;
   project?: Row; client: string;
-  isometrics: { isoNo: string; revision: string; drawingNo: string; itp?: string; asset?: string; piping?: string; noBo?: string; pwht?: string }[];
+  isometrics: { isoNo: string; revision: string; drawingNo: string; itp?: string; itpRev?: string; ped?: string; asset?: string; piping?: string; noBo?: string; pwht?: string }[];
   /** The one isometric of a single book. */
   single: boolean; preparedBy: string; now: Date;
 }
@@ -159,34 +161,61 @@ export interface TocRow { no: number; part: string; isoNo: string; content: stri
 
 const PORTRAIT = { size: 'A4', orientation: 'portrait', margins: { left: 28, right: 28 } } as const;
 
-async function renderCover(cover: CoverModel, toc: TocRow[]) {
-  const first = cover.isometrics[0];
-  const title = 'ISO Book';
-  return renderDocument({
-    page: { ...PORTRAIT, omitPageNumber: true }, title: cover.single ? `ISO ${first?.isoNo ?? ''} - ISO Book` : 'ISO Book', generatedAt: cover.now,
-    layout() {
-      const project = [cover.project?.internnumber, cover.project?.description].filter(Boolean).join(' - ');
-      const facts = cover.single
-        ? [{ label: 'Project', value: project }, { label: 'Client', value: cover.client }, { label: 'Iso number', value: first?.isoNo }, { label: 'Revision', value: first?.revision }, { label: 'Drawing number', value: first?.drawingNo },
-           { label: 'ITP No.', value: first?.itp }, { label: 'Asset tag', value: first?.asset },
-           { label: 'Piping class', value: first?.piping }, { label: 'NoBo', value: first?.noBo }, { label: 'PWHT', value: first?.pwht }, { label: 'Date', value: printDate(cover.now.toISOString().slice(0, 10)) }, { label: 'Prepared by', value: cover.preparedBy }]
-        : [{ label: 'Project', value: project }, { label: 'Client', value: cover.client }, { label: 'Isometrics', value: cover.isometrics.length }, { label: 'Date', value: printDate(cover.now.toISOString().slice(0, 10)) }, { label: 'Prepared by', value: cover.preparedBy }];
-      const list: Block = cover.single ? spacer(0) : textBlock(cover.isometrics.map(item => `${item.isoNo} (Rev. ${item.revision})`).join(', '), { size: 7.5, maxLines: 8 });
-      const header = stack([
-        columns([{ block: textBlock(title, { size: 18, font: 'bold' }), width: { fill: 1 } }, { block: textBlock(cover.single ? 'Rev. ' + first.revision : 'Combined', { size: 11, align: 'right' }), width: 120 }]), spacer(8),
-        ...(cover.single ? [textBlock(first.isoNo, { size: 14, font: 'bold' }), spacer(10)] : []),
-        box(labelValueGrid(facts, { columns: 1, size: 8.5, labelShare: 0.25 }), { fill: GREY_FILL, stroke: GREY_LINE, padding: 6 }), spacer(4), list, spacer(10),
-        textBlock('Table of contents', { size: 11, font: 'bold' }), spacer(4),
-      ]);
-      const wide = !cover.single;
-      const table: TableSpec = {
-        columns: [{ header: 'No.', width: 4, align: 'right' }, { header: 'Part', width: 20 }, ...(wide ? [{ header: 'Isometric', width: 14 }] : []), { header: 'Content', width: 40 }, { header: 'From page', width: 8, align: 'right' as const }, { header: 'Pages', width: 7, align: 'right' as const }],
-        rows: toc.map((row): Cell[] => [row.no, row.part, ...(wide ? [row.isoNo] : []), row.content, row.from || '', row.pages]),
-        size: 8, headerSize: 8, fit: 'wrap', maxLines: 3, padding: 3,
-      };
-      return { header, table };
-    },
-  });
+export async function renderCover(cover: CoverModel, toc: TocRow[]) {
+  const doc = await PDFDocument.create();
+  const regular = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const pack = cover.testPackage, iso = cover.isometrics[0], title = pack?.system || (cover.single ? iso.isoNo : 'Combined ISO Book');
+  const date = printDate(cover.now.toISOString().slice(0, 10));
+  const ink = rgb(.1,.15,.18), muted = rgb(.27,.32,.36), line = rgb(.56,.61,.64);
+  const logo = cover.brand?.logo;
+  const image = logo ? await (isPng(logo) ? doc.embedPng(logo) : doc.embedJpg(logo)).catch(() => null) : null;
+  const count = Math.max(1,Math.ceil(toc.length / 11));
+  const total = count + toc.reduce((sum,item) => sum + item.pages,0);
+  for (let n = 0; n < count; n++) {
+    const page = doc.addPage([595.28,841.89]), h = page.getHeight();
+    const draw = (value: unknown, x: number, y: number, width: number, size = 9, strong = false, right = false) => {
+      const font = strong ? bold : regular;
+      const str = truncateText(pdfText(value || '—').replace(/\n/g,' '), t => font.widthOfTextAtSize(t,size),width);
+      page.drawText(str,{x: right ? x + width - font.widthOfTextAtSize(str,size) : x, y:h-y, font, size, color: strong ? ink : muted});
+    };
+    const rule = (y:number,thickness=.6) => page.drawLine({start:{x:58,y:h-y},end:{x:544,y:h-y},color:line,thickness});
+    draw(pack ? 'T E S T   P A C K A G E' : 'I S O   B O O K',58,61,220,10,true);
+    if (image) {
+      const dims = image.scaleToFit(119,31);
+      page.drawImage(image,{x:544-dims.width,y:h-56-dims.height/2,...dims});
+    } else if (cover.brand) draw(cover.brand.company.name,314,61,230,11,true,true);
+    rule(82);
+    draw(title,58,126,394,19,true);
+    draw(pack ? pack.record : cover.single ? 'Rev. '+iso.revision : 'Combined',455,125,89,11,true,true);
+    draw([cover.project?.internnumber,cover.project?.description].filter(Boolean).join(' '),58,146,385,11);
+    draw(date,450,146,94,9,false,true);
+    page.drawRectangle({x:58,y:h-275,width:486,height:100,color:rgb(.9,.9,.9)});
+    page.drawLine({start:{x:335,y:h-185},end:{x:335,y:h-265},color:line,thickness:.5});
+    const facts = pack ? [['Test system',pack.system],['Record no.',pack.record],['Client',cover.client],['Plan',pack.plan],
+      ['Spools',String(pack.spools)],['Documents',String(toc.length)],['Date',date],['Project',cover.project?.internnumber]] : cover.single ? [['Drawing no.',iso.drawingNo],['ITP no.',iso.itp],['Client',cover.client],['Asset tag',iso.asset],
+      ['Piping class',iso.piping],['NoBo',iso.noBo],['PED Cat.:',iso.ped],['Prepared by',cover.preparedBy]]
+      : [['Isometrics',cover.isometrics.length],['Client',cover.client],['Prepared by',cover.preparedBy],['Date',date]];
+    facts.forEach(([label,value],i) => {
+      const x = i < 4 ? 71 : 348, y = 195+22*(i%4);
+      draw(label,x,y,83); draw(value,x+89,y,i<4 ? 166 : 96,9,true);
+    });
+    if (!pack && !cover.single) draw(cover.isometrics.map(item=>item.isoNo).join(', '),348,196,181);
+    draw('Document index',58,406,350,12,true);
+    draw('P A G E',456,405,88,7,false,true); rule(418);
+    toc.slice(n*11,n*11+11).forEach((entry,i) => {
+      const y = 436+i*30;
+      const part = entry.part === 'ITP documents' ? 'Inspection and test plan (ITP)' + (cover.single && iso.itpRev ? ' – Rev. '+iso.itpRev : '')
+        : entry.part === 'Isometric' ? 'Isometric drawing' : entry.part;
+      draw(cover.single || !entry.isoNo ? part : entry.isoNo+' · '+part,58,y,416,9.5);
+      draw(entry.pages > 1 ? entry.from+'–'+(entry.from+entry.pages-1) : entry.from,478,y,66,9.5,true,true);
+      if (i<10 && n*11+i+1<toc.length) rule(y+12,.35);
+    });
+    rule(768);
+    draw(date+'   '+cover.now.toISOString().slice(11,16)+' UTC',58,786,145,8);
+    draw(title,248,786,205,8);
+    draw((n+1)+' / '+total,465,786,79,8,true,true);
+  }
+  return {bytes:await doc.save()};
 }
 
 async function renderSkipped(skipped: SkippedFile[], now: Date, single: boolean) {
@@ -241,7 +270,7 @@ export async function appendBook(out: PDFDocument, font: PDFFont, input: BookInp
     const pages = await out.copyPages(unit.doc, unit.doc.getPageIndices());
     for (const copy of pages) {
       const page = out.addPage(copy); number++;
-      if (unit.generated) {
+      if (unit.generated && unit !== coverDocument) {
         // Centre of the footer line of the generated documents (their own "n/N" stays at the right).
         const label = `ISO book page ${number}/${total}`;
         page.drawText(label, { x: (page.getWidth() - font.widthOfTextAtSize(label, 7)) / 2, y: 31.5, size: 7, font, color: rgb(0.3, 0.3, 0.3) });

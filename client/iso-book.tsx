@@ -92,6 +92,7 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
             {available.length > 0 ? <ul className="iso-book-available">{available.map(part => <li key={part.key}>
               <label><input type="checkbox" checked={checked.has(part.key)} onChange={event => toggle(part.key, event.target.checked)}/><span>{part.label}{part.position && <small>{part.position === 'Before Isometric' ? 'Before the isometric' : 'After the isometric'}</small>}</span></label>
             </li>)}</ul> : <p className="muted">No parts are available for the selected isometrics.</p>}
+            {unavailable.some(part => part.key === 'cut-list') && <label className="muted"><input type="checkbox" disabled/> Cut list — complete the Cut List first to include its PDF.</label>}
             {unavailable.length > 0 && <details className="iso-book-unavailable">
               <summary>Unavailable parts ({unavailable.length})<ChevronDown size={16} aria-hidden="true"/></summary>
               <ul>{unavailable.map(part => <li key={part.key}><strong>{part.label}</strong>{part.reason && <small>{part.reason}</small>}</li>)}</ul>

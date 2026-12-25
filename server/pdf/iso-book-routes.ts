@@ -8,7 +8,9 @@ import { checkResourcePermission } from '../auth.ts';
 import { allowedSites, isSiteRefusal, offProjects, scopeRows, SiteScope, singleSiteScope, withSiteScope } from '../site-scope.ts';
 import type { releaseAccess } from '../release-access.ts';
 import { canDocument, PDF_DOCUMENTS } from './documents.ts';
-import { bookPlans, partState, type Rows } from './iso-book-parts.ts';
+import { companyForDocuments } from './company.ts';
+import { itpCardRows } from '../../shared/iso-itps-card.ts';
+import { bookDrawing, bookPlans, partState, type Rows } from './iso-book-parts.ts';
 import { appendBook, Budget, collectChunks, createBook, type BookEnvironment, type Chunk, type SkippedFile } from './iso-book.ts';
 import { RESOURCES } from '../../shared/resources.ts';
 import { canResource, REPORT_RESOURCES } from '../../shared/permissions.ts';
@@ -183,16 +185,17 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
       if (!states.some(state => state.available)) throw new AppError(422, `${plan.label}: ${states[0]?.reason || 'This part is not available.'}`, { parts: plan.label });
     }
     const budget = new Budget(), { out, font } = await createBook(isometrics.length === 1 ? `ISO Book ${String(isometrics[0].isoNo)}` : 'ISO Book');
+    const brand = companyForDocuments(store, documents);
     const coverFor = (items: Row[]) => {
       const rows = environment(items[0]).rows;
       const project = items.every(item => item.projectId === items[0].projectId)
         ? rows.projects?.find(row => row.id === items[0].projectId) : undefined;
       return {
-        project, client: String(rows.companies?.find(row => row.id === project?.companyId)?.name ?? ''),
+        brand, project, client: String(rows.companies?.find(row => row.id === project?.companyId)?.name ?? ''),
         preparedBy: (req as unknown as AuthRequest).user.name, now, single: items.length === 1,
         isometrics: items.map(iso => ({
-          isoNo: String(iso.isoNo ?? ''), revision: String(iso.revNo ?? '0'), drawingNo: String(iso.drawingNo ?? ''),
-          itp: [iso.itpNo, iso.itpNo2].filter(Boolean).join(' / '), asset: String(iso.assetTag ?? ''),
+          isoNo: String(iso.isoNo ?? ''), revision: bookDrawing(rows,iso).rev, ped: String(iso.ped ?? ''), itpRev: itpCardRows(iso,rows.itps,rows.attachments)[0]?.revision || String(iso.itpRevNo ?? ''), drawingNo: String(iso.drawingNo ?? ''),
+          itp: [...new Set([iso.itpNo, iso.itpNo2].filter(Boolean))].join(' / ') || itpCardRows(iso,rows.itps,rows.attachments).map(item => item.number).join(' / '), asset: String(iso.assetTag ?? ''),
           piping: String(iso.pipingClass ?? ''), noBo: iso.noBo ? 'Yes' : 'No', pwht: iso.pwht ? 'Yes' : 'No',
         })),
       };

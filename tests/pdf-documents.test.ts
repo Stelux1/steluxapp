@@ -320,7 +320,8 @@ test('Pressure Test Plan: every field of the hydrotest release, the spools of th
   const pages = (await PDFDocument.load(plain)).getPageCount();
   const bookText = await textOf(plain);
   assert.ok(bookText.includes('Included files') && bookText.includes('blinds.pdf'));
-  assert.ok(pages >= 3, `plan plus the two pages of the blind list (${pages})`);
+  assert.ok(bookText.includes('Document index'));
+  assert.ok(pages >= 4, `cover and plan plus the two pages of the blind list (${pages})`);
 });
 
 test('the Pressure Test Plan model of a site with signSubQaqc "QC lead" has a signature block "QC lead"; without titles our three', () => {

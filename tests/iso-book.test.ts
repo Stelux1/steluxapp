@@ -195,7 +195,7 @@ test('the merged book: cover with selected contents; parts in order; footer numb
   if (process.env.ISO_BOOK_DUMP) writeFileSync(process.env.ISO_BOOK_DUMP, bytes);
   const { pages, all } = await texts(response);
   assert.equal(String(pages.length), response.headers.get('x-iso-book-pages'));
-  assert.ok(pages[0].text.includes('ISO Book') && pages[0].text.includes('Table of contents'));
+  assert.ok(pages[0].text.includes('Document index'));
   assert.ok(pages[1].text.includes('ITPDOC-1'));
   // Order of the uploaded parts: ITP documents (current revision, then the custom "ITP" attachment is "before"), isometric, ... after-isometric attachment.
   const at = (marker: string) => { const index = pageOf(pages, marker); assert.ok(index > 0, `${marker} is in the book`); return index; };
@@ -255,11 +255,11 @@ test('several isometrics: one book per isometric one after the other, or one boo
   assert.equal(listing.isometrics.length, 2);
   const parts = ['lisl-blank', 'welders-summary'];
   const separate = await texts(await f.book(f.admin, { isoIds: ['iso-1', second.id], parts, grouping: 'by-isometric' }));
-  const starts = separate.pages.map((page, index) => page.text.some(line => line.startsWith('ISO book page 1/')) ? index : -1).filter(index => index >= 0);
+  const starts = separate.pages.map((page, index) => page.text.some(line => line === 'Document index') ? index : -1).filter(index => index >= 0);
   assert.equal(starts.length, 2, 'a book per isometric, its numbering restarting');
-  assert.equal(starts[0], 0); assert.ok(separate.pages[starts[1]].text.some(line => line === 'ISO book page 1/' + (separate.pages.length - starts[1])));
+  assert.equal(starts[0], 0); assert.ok(separate.pages[starts[1]].text.some(line => line === '1 / ' + (separate.pages.length - starts[1])));
   const grouped = await texts(await f.book(f.admin, { isoIds: ['iso-1', second.id], parts, grouping: 'by-part' }));
-  assert.equal(grouped.pages.filter(page => page.text.some(line => line.startsWith('ISO book page 1/'))).length, 1, 'one grouped book');
+  assert.equal(grouped.pages.filter(page => page.text.some(line => line === 'Document index')).length, 1, 'one grouped book');
   const kinds = grouped.pages.map(page => page.text.some(line => line.includes('Blank')) || page.text.includes('Iso number') && page.text.includes('Chg.No.') ? 'lisl' : page.text.some(line => line.includes("Welder's summary")) ? 'summary' : 'other');
   const firstSummary = kinds.indexOf('summary'), lastLisl = kinds.lastIndexOf('lisl');
   assert.ok(lastLisl < firstSummary, 'all blank LISL pages come before the first welder\'s summary');
@@ -406,4 +406,11 @@ test('Cut list in ISO Book uses only the latest completed PDF even with a newer 
   assert.doesNotMatch(all.join(' '), /Rev\.\s*00/);
   assert.match(all.join(' '), /SPOOL SECTION/);
   assert.match(all.join(' '), /SPOOL123/);
+});
+
+test('ISO Book chooses numeric Rev 10 over a later uploaded Rev 2', async t => {
+  const f = await fixture(t);
+  for (const rev of ['10','2']) assert.equal((await f.upload(f.admin,'isometrics','iso-1',await f.document('SHEET'+rev,1),'drawing.pdf','ISO revision '+rev)).status,201);
+  const { all } = await texts(await f.book(f.admin,{isoIds:['iso-1'],parts:['isometric']}));
+  assert.ok(all.includes('Rev. 10') && all.includes('SHEET10-1') && !all.includes('SHEET2-1'));
 });

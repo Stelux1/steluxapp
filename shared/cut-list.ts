@@ -147,7 +147,7 @@ export function fittingMatches(fitting: Row, query: string) {
 }
 
 /** Columns of the printed cut list (the Excel sheet Print). Heat No and QC are filled in by hand on the paper. */
-export const CUT_LIST_PRINT_COLUMNS = ['ISO NAME', 'SPOOL SECTION', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC'] as const;
+export const CUT_LIST_PRINT_COLUMNS = ['ISO NAME', 'SPOOL SECTION', 'DIA', 'SCH / WT', 'SECTION LENGTH [mm]', 'BEVEL [pcs]', 'MATERIAL', 'Heat No', 'QC'] as const;
 /** The cells of one printed line (lengths with 2 decimals as the Excel shows them). */
 export function printCells(line: Row, isoNo: string, spool: string, length: number) {
   const value = (name: string) => String(line[name] ?? '');

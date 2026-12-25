@@ -51,7 +51,7 @@ function useWelderSlots(values: Values, errors: Values, resetKey = '') {
       <button className="text-link" type="button" onClick={() => setCount(visible+1)}>+ Add welder</button>}</Fragment>;
   };
 }
-function useDiameterOptions(textOrder = false, keep?: unknown) {
+export function useDiameterOptions(textOrder = false, keep?: unknown) {
   const { rows, user, siteId } = useWorkspace();
   return useMemo(() => {
     const hosted = Boolean(user.availability?.features.includes('pilots')), all = activeRows(rows, 'diameters');

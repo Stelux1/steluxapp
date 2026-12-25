@@ -170,7 +170,7 @@ test('hosted cut list: lines over HTTP, the Print export of the isometric, and t
   const sheet = workbook.worksheets[0], iso = store.get('isometrics', 'iso-1'), project = store.get('projects', iso.projectId);
   assert.equal(sheet.getCell('A1').value, 'Cut List');
   assert.deepEqual([sheet.getCell('A3').value, sheet.getCell('B3').value, sheet.getCell('A4').value, sheet.getCell('B4').value, sheet.getCell('G3').value, sheet.getCell('H3').value, sheet.getCell('G4').value], ['Project:', store.get('sites', project.siteId).name, 'Project no:', project.internnumber, 'Created by:', 'Cut list admin', 'Date:']);
-  assert.deepEqual((sheet.getRow(7).values as unknown[]).slice(1), ['ISO NAME', 'SPOOL SECTION', 'DIA', 'SCH / WT', 'PASTUK LENGTH', 'BEVEL', 'MATERIAL', 'Heat No', 'QC']);
+  assert.deepEqual((sheet.getRow(7).values as unknown[]).slice(1), ['ISO NAME', 'SPOOL SECTION', 'DIA', 'SCH / WT', 'SECTION LENGTH [mm]', 'BEVEL [pcs]', 'MATERIAL', 'Heat No', 'QC']);
   assert.deepEqual((sheet.getRow(8).values as unknown[]).slice(1, 8), [iso.isoNo, store.get('spools', 'spool-1').name, '1"', 'STD', 1029.31, 2, 'A106B']);
   const section = 'A-14 / 02';
   const before = store.get('cut_list', created.id);

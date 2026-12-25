@@ -1,3 +1,4 @@
+import { useStandardMaterials, resolveStandard } from './standard-materials.ts';
 /**
  * Certifications of the hosted profile (Weld Pilot → Material data → Certifications; also read in MTO Pilot):
  * the Add / Edit certification form in the reference order with Duplicate certificate (the Controlled / Accepted bar is
@@ -7,6 +8,7 @@
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertCircle, Copy, Download, FileText, Loader2, Upload } from 'lucide-react';
 import type { Field, Row } from '../shared/types.ts';
+import { useDiameterOptions } from './weld-entry.tsx';
 import { CERTIFICATE_FORM_FIELDS, certificateUses, diameterIdFor } from '../shared/welder-data.ts';
 import { CERTIFICATE_PREVIEW_COLUMNS, importSummary, materialTypeOption } from '../shared/certifications.ts';
 import { RESOURCE_MAP, RELATIONS, relationFields, relationIds } from './catalog.ts';
@@ -24,7 +26,7 @@ export function useCertificationPage(resourceKey: string) {
 }
 
 const text = (value: unknown) => value === null || value === undefined ? '' : String(value).trim();
-const materialOption = (row: Row) => [text(row.materialNo), text(row.description)].filter(Boolean).join(' — ');
+const materialOption = (row: Row) => [text(row.materialNo), text(row.articleNo), text(row.description)].filter(Boolean).join(' — ');
 /** The newest file of a certificate (the reference shows one file per certificate). */
 export const certificateFile = (rows: Record<string, Row[]>, id: string) => activeRows(rows, 'attachments').filter(file => file.entityType === 'certifications' && file.entityId === id).sort((a, b) => String(b._createdAt).localeCompare(String(a._createdAt)))[0];
 
@@ -67,7 +69,7 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
   const relation = (RELATIONS.certifications || []).find(item => item.field === 'projectIds');
   const fields = certificateFormNames.map(name => name === 'projectIds' ? (relationFields('certifications').find(field => field.name === name) as Field | undefined) && certificateProjectField(relationFields('certifications').find(field => field.name === name) as Field) : def.fields.find(field => field.name === name)).filter((field): field is Field => Boolean(field));
   // The picker offers the Material database of the certificate's main project; the material a certificate already points at stays shown (`chosenMaterial`).
-  const materials = useMemo(() => materialsOnSite(activeRows(rows, 'materials'), text(record?.siteId) || siteId, allRows.catalog_sites), [rows, allRows.catalog_sites, record?.siteId, siteId]);
+  const materials = useStandardMaterials(useMemo(() => materialsOnSite(activeRows(rows, 'materials'), text(record?.siteId) || siteId, allRows.catalog_sites), [rows, allRows.catalog_sites, record?.siteId, siteId]));
   const [values, setValues] = useState<Record<string, unknown>>(() => {
     const initial: Record<string, unknown> = Object.fromEntries(def.fields.filter(field => CERTIFICATE_FORM_FIELDS.includes(field.name)).map(field => [field.name, record?.[field.name] ?? field.default ?? (field.type === 'checkbox' ? false : '')]));
     // An older certificate keeps its diameter as text: it opens on the Weld diameter of that name.
@@ -75,6 +77,7 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
     if (relation) initial.projectIds = record ? relationIds(rows, relation, record.id) : [];
     return initial;
   });
+  const diameters = useDiameterOptions(true, values.diameterId);
   const chosenMaterial = materials.find(row => row.id === values.materialId) || (rows.materials || []).find(row => row.id === values.materialId);
   const [materialText, setMaterialText] = useState(() => chosenMaterial ? materialOption(chosenMaterial) : '');
   // Edit: the stored Material No is shown read-only until Change is chosen (a certificate without a material shows the search field).
@@ -89,12 +92,12 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
   function chooseMaterial(value: string) {
     setMaterialText(value);
     const wanted = value.trim().toLowerCase();
-    const found = wanted ? materials.filter(row => materialOption(row).toLowerCase() === wanted || text(row.materialNo).toLowerCase() === wanted) : [];
+    const found = wanted ? materials.filter(row => materialOption(row).toLowerCase() === wanted || text(row.materialNo).toLowerCase() === wanted || text(row.articleNo).toLowerCase() === wanted) : [];
     if (!wanted) { change('materialId', ''); return; }
-    if (found.length !== 1) return;
+    if (found.length !== 1) { change('materialId', ''); return; }
     // The reference fills Material part and Type of material from the chosen material.
     const material = found[0];
-    setValues(current => ({ ...current, materialId: material.id, ...(material.partId ? { materialPartId: material.partId } : {}), ...(material.typeId ? { materialTypeId: material.typeId } : {}) }));
+    setValues(current => ({ ...current, ...(!material._version ? {materialPartId:'',materialTypeId:''} : {}), materialId: material.id, ...(material.partId ? { materialPartId: material.partId } : {}), ...(material.typeId ? { materialTypeId: material.typeId } : {}) }));
   }
   const payload = () => {
     const all = { ...values };
@@ -117,9 +120,10 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
     if (missing || unmatched) { setError('Please check the highlighted fields.'); setProblems({ ...(unmatched ? { materialId: 'Choose a material from the list.' } : {}), ...(missing ? { file: missing } : {}) }); return; }
     setBusy('save');
     try {
+      const resolved = await resolveStandard(record ? payload() : values, true);
       const saved = record
-        ? await api<{ record: Row }>(`/records/certifications/${record.id}`, { method: 'PUT', body: JSON.stringify({ ...payload(), _version: record._version }) })
-        : await post<{ record: Row }>('/records/certifications', { ...values, siteId });
+        ? await api<{ record: Row }>(`/records/certifications/${record.id}`, { method: 'PUT', body: JSON.stringify({ ...resolved, _version: record._version }) })
+        : await post<{ record: Row }>('/records/certifications', { ...resolved, siteId });
       try { await attach(saved.record.id); } catch (failure) { await refresh(); notify(`The certificate was saved without its PDF: ${(failure as Error).message} Open it with Edit to attach the PDF.`); onClose(); return; }
       await refresh(); notify(`Certification ${record ? 'updated' : 'added'}.`); onClose();
     } catch (failure) { fail(failure); } finally { setBusy(''); }
@@ -130,7 +134,7 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
     if (missing) { setError('Please check the highlighted fields.'); setProblems({ file: missing }); return; }
     setBusy('duplicate');
     try {
-      const copy = await post<{ record: Row }>(`/certifications/${record.id}/duplicate`, { values, copyFile, siteId });
+      const copy = await post<{ record: Row }>(`/certifications/${record.id}/duplicate`, { values: await resolveStandard(values,true), copyFile, siteId });
       try { await attach(copy.record.id); } catch (failure) { await refresh(); setError(`The copy was saved, but the file was not attached: ${(failure as Error).message}`); setBusy(''); return; }
       await refresh(); notify(`Certificate duplicated as ${text(copy.record.indexNo)}.`); onClose();
     } catch (failure) { fail(failure); } finally { setBusy(''); }
@@ -150,9 +154,17 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
           </div> : field.name === 'materialId' ? <div key={field.name} className="field">
             <label htmlFor={`cert-material-${id}`}>{materialField?.label || 'Material'}</label>
             <input id={`cert-material-${id}`} type="text" list={listId} placeholder="Choose Material from DB" autoComplete="off" value={materialText} aria-invalid={Boolean(problems.materialId)} aria-describedby={problems.materialId ? `cert-material-${id}-error` : `cert-material-${id}-hint`} onChange={event => chooseMaterial(event.target.value)}/>
-            <datalist id={listId}>{materials.map(row => <option key={row.id} value={materialOption(row)}/>)}</datalist>
+            <datalist id={listId}>{materials.filter(row => !materialText || materialOption(row).toLowerCase().includes(materialText.toLowerCase())).slice(0,100).map(row => <option key={row.id} value={materialOption(row)}/>)}</datalist>
+            {chosenMaterial && !chosenMaterial._version && <small>{[chosenMaterial.part,chosenMaterial.type,chosenMaterial.dia,chosenMaterial.lbs].filter(Boolean).join(' · ')}</small>}
             {problems.materialId ? <small id={`cert-material-${id}-error`} className="field-error">{problems.materialId}</small> : <small id={`cert-material-${id}-hint`} className="cert-material-hint">Type a material number; Material part and Type of material are filled from it.</small>}
-          </div> : <FieldInput key={field.name} field={certificateFieldFor(field, Boolean(record))} value={values[field.name]} values={values} error={problems[field.name]} setValue={change} onChange={value => change(field.name, value)}/>)}
+          </div> : field.name === 'diameterId' ? <label className="field" key={field.name}>
+            <span>Diameter</span>
+            <select value={text(values.diameterId)} onChange={e => change('diameterId', e.target.value)}>
+              <option value="">--------</option>
+              {diameters.map(option => <option key={option.value} value={option.value} disabled={'disabled' in option && !!option.disabled}>{option.label}</option>)}
+            </select>
+            {problems.diameterId && <small className="field-error">{problems.diameterId}</small>}
+          </label> : <FieldInput key={field.name} field={certificateFieldFor(field, Boolean(record))} value={values[field.name]} values={values} error={problems[field.name]} setValue={change} onChange={value => change(field.name, value)}/>)}
           {canAttach && <div className="field full-width">
             <label htmlFor={`cert-file-${id}`}>PDF{pdfRequired && <span className="required"> *</span>}</label>
             <input id={`cert-file-${id}`} type="file" accept=".pdf,application/pdf" aria-invalid={Boolean(problems.file)} aria-describedby={problems.file ? `cert-file-${id}-error` : undefined} onChange={event => { setFile(event.target.files?.[0] || null); setProblems(current => ({ ...current, file: '' })); }}/>

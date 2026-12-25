@@ -108,9 +108,9 @@ async function hostedFixture(t: { after: (fn: () => Promise<void>) => void }) {
   const server = createApp(store, dir, { releaseProfile: HOSTED_RELEASE_PROFILE, distDir: dir }).listen(0, '127.0.0.1'); await once(server, 'listening');
   const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`; let cookie = '';
   t.after(async () => { await new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections(); }); store.close(); rmSync(dir, { recursive: true, force: true }); });
-  const request = async (path: string, method = 'GET', data?: unknown) => {
+  const request = async (path: string, method = 'GET', data?: unknown, pilot = 'weld') => {
     const form = data instanceof FormData;
-    const response = await fetch(origin + path, { method, headers: { ...(form ? {} : { 'Content-Type': 'application/json' }), 'X-Stelux-Request': '1', 'X-Stelux-Pilot': 'weld', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data === undefined ? undefined : form ? data : JSON.stringify(data) });
+    const response = await fetch(origin + path, { method, headers: { ...(form ? {} : { 'Content-Type': 'application/json' }), 'X-Stelux-Request': '1', 'X-Stelux-Pilot': pilot, Origin: origin, ...(cookie ? { Cookie: cookie } : {}) }, body: data === undefined ? undefined : form ? data : JSON.stringify(data) });
     if (response.headers.get('set-cookie')) cookie = response.headers.get('set-cookie')!.split(';')[0]; return response;
   };
   assert.equal((await request('/api/auth/setup', 'POST', { name: 'Pages admin', email: 'pages-admin@example.test', password: 'Iso-Pages-Test-Password' })).status, 201);
@@ -322,4 +322,27 @@ test('Add rev accepts a replacement ISO PDF with the same number and preserves h
   assert.equal(revisions.filter(r => r.isoId === isoId && r.revNo === '27').length, 2);
   const { currentDrawingFile } = await import('../server/pdf/iso-book-parts.ts');
   assert.equal(currentDrawingFile({ revisions, attachments }, iso, 'ISO')?.name, 'correction.pdf');
+});
+
+test('standard material database is searchable and resolves the same record twice', async t => {
+  const f = await hostedFixture(t);
+  const result = await f.request('/api/standard-materials');
+  assert.equal(result.status,200);
+  const catalog = await result.json();
+  assert.equal(catalog.length,7204);
+  for (const pilot of ['mto','weld']) {
+    const response = await f.request('/api/standard-materials','POST',{id:catalog[0].id},pilot);
+    assert.equal(response.status,200,await response.clone().text());
+    const material = await response.json();
+    assert.equal(material.materialNo,'p8s20');
+    assert.ok(material.partId && material.typeId);
+    if (pilot === 'weld') {
+      const cert = await f.request('/api/records/certifications','POST',{
+        siteId:'site-north', name:'CAT-1', chargeNo:'TEST-8', schedule:'20', wallThickness:'6.35', certType:'3.1', diameterId:'diameter-6',
+        materialId:material.id, materialPartId:material.partId, materialTypeId:material.typeId, allProjects:true,
+      });
+      assert.equal(cert.status,201,await cert.clone().text());
+      assert.equal((await cert.json()).record.materialId,material.id);
+    }
+  }
 });

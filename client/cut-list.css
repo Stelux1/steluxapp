@@ -112,3 +112,7 @@
 @container cut-list (max-width:480px){
   .cut-list-table tbody tr{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.cut-list-table.cut-list-editor-table :is(input,select){font-size:14px;line-height:1.35;padding-inline:4px}
+.cut-list-editor-table .fitting-select .fitting-code{font-size:11px}
+.cut-list-editor-table th:is(:nth-child(7),:nth-child(13)){white-space:normal;overflow-wrap:normal}

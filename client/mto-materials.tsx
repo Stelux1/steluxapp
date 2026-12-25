@@ -1,3 +1,4 @@
+import { useStandardMaterials, resolveStandard } from './standard-materials.ts';
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertCircle, ArrowUpDown, ChevronDown, Download, History, Loader2, Pencil, Plus, Trash2, Truck, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -35,7 +36,7 @@ export function MaterialDatabase() {
   const [editor, setEditor] = useState<Row | 'new' | null>(null), [bulk, setBulk] = useState(false), [deleting, setDeleting] = useState<Row | null>(null);
   const columns = def.columns.map(key => def.fields.find(field => field.name === key)!).filter(Boolean).map(field => ({ ...field, label: MATERIAL_HEADINGS[field.name] || field.label }));
   // The Material database of the current main project: the materials linked to it (older materials without links are on every one).
-  const all = useMemo(() => materialsOnSite(activeRows(rows, 'materials'), siteId, allRows.catalog_sites), [rows, allRows.catalog_sites, siteId]);
+  const all = useStandardMaterials(useMemo(() => materialsOnSite(activeRows(rows, 'materials'), siteId, allRows.catalog_sites), [rows, allRows.catalog_sites, siteId]));
   const filtered = useMemo(() => sortMaterials(all.filter(row => columns.every(column => { const query = (search[column.name] || '').trim().toLowerCase(); return !query || text(row[column.name]).toLowerCase().includes(query); })), sort.column, sort.direction), [all, columns, search, sort]);
   const pages = Math.max(1, Math.ceil(filtered.length / size)), current = Math.min(page, pages - 1), shown = filtered.slice(current * size, (current + 1) * size);
   const checked = all.filter(row => selected.includes(row.id));
@@ -55,13 +56,13 @@ export function MaterialDatabase() {
       {filterCount > 0 && <div className="mto-filter-note" role="status">{filtered.length} of {all.length} materials match <button className="btn small" onClick={() => { setSearch({}); setPage(0); }}>Clear searches</button></div>}
       <TableScroll><table className="data-table mto-catalog-table">
         <thead>
-          <tr><th className="select-cell"><input type="checkbox" aria-label="Select all materials on this page" checked={shown.length > 0 && shown.every(row => selected.includes(row.id))} onChange={event => setSelected(old => event.target.checked ? [...new Set([...old, ...shown.map(row => row.id)])] : old.filter(id => !shown.some(row => row.id === id)))}/></th>{columns.map(column => <th key={column.name} aria-sort={sort.column === column.name ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><button type="button" onClick={() => toggleSort(column.name)}>{column.label}<ArrowUpDown size={12} className={sort.column === column.name ? 'sort-active' : ''}/></button></th>)}<th className="actions-cell">Options</th></tr>
+          <tr><th className="select-cell"><input type="checkbox" aria-label="Select all materials on this page" checked={shown.some(row => row._version) && shown.filter(row => row._version).every(row => selected.includes(row.id))} onChange={event => setSelected(old => event.target.checked ? [...new Set([...old, ...shown.filter(row => row._version).map(row => row.id)])] : old.filter(id => !shown.some(row => row.id === id)))}/></th>{columns.map(column => <th key={column.name} aria-sort={sort.column === column.name ? sort.direction === 'asc' ? 'ascending' : 'descending' : 'none'}><button type="button" onClick={() => toggleSort(column.name)}>{column.label}<ArrowUpDown size={12} className={sort.column === column.name ? 'sort-active' : ''}/></button></th>)}<th className="actions-cell">Options</th></tr>
           <tr className="column-filters"><td className="select-cell"/>{columns.map(column => <td key={column.name}><input type="search" aria-label={`Search ${column.label}`} placeholder="Search" value={search[column.name] || ''} onChange={event => { setSearch(old => ({ ...old, [column.name]: event.target.value })); setPage(0); }}/></td>)}<td className="actions-cell"/></tr>
         </thead>
         <tbody>{shown.map(row => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : undefined}>
-          <td className="select-cell"><input type="checkbox" aria-label={`Select ${row.materialNo}`} checked={selected.includes(row.id)} onChange={event => setSelected(old => event.target.checked ? [...old, row.id] : old.filter(id => id !== row.id))}/></td>
+          <td className="select-cell"><input type="checkbox" disabled={!row._version} aria-label={`Select ${row.materialNo}`} checked={selected.includes(row.id)} onChange={event => setSelected(old => event.target.checked ? [...old, row.id] : old.filter(id => id !== row.id))}/></td>
           {columns.map(column => <td key={column.name}>{column.name === 'materialNo' ? <strong>{text(row.materialNo)}</strong> : text(row[column.name]) || '—'}</td>)}
-          <td className="actions-cell">{canRecord('materials', 'edit', row) && <button className="icon-btn" aria-label={`Edit material ${row.materialNo}`} onClick={() => setEditor(row)}><Pencil size={16}/></button>}{canRecord('materials', 'delete', row) && <button className="icon-btn" aria-label={`Delete material ${row.materialNo}`} onClick={() => setDeleting(row)}><Trash2 size={16}/></button>}</td>
+          <td className="actions-cell">{!row._version ? <span title={[row.part,row.type].filter(Boolean).join(' · ')}>Standard</span> : <>{canRecord('materials', 'edit', row) && <button className="icon-btn" aria-label={`Edit material ${row.materialNo}`} onClick={() => setEditor(row)}><Pencil size={16}/></button>}{canRecord('materials', 'delete', row) && <button className="icon-btn" aria-label={`Delete material ${row.materialNo}`} onClick={() => setDeleting(row)}><Trash2 size={16}/></button>}</>}</td>
         </tr>)}</tbody>
       </table></TableScroll>
       {!filtered.length && <EmptyState title={all.length ? 'No material matches your searches' : 'No materials yet'} description={all.length ? 'Change or clear the searches under the column headings.' : 'Add the first material or import them from Excel. They can then be added to isometrics.'}/>}
@@ -286,7 +287,7 @@ function useAddMaterial(iso: Row, onClose: () => void) {
     setError(''); setFields(problems);
     if (Object.keys(problems).length) { setError('Please check the highlighted fields.'); return; }
     setBusy(true);
-    try { await post('/actions/add-iso-material', { isoId: iso.id, ...payload }); await refresh(); notify('Material added.'); onClose(); }
+    try { await post('/actions/add-iso-material', { isoId: iso.id, ...await resolveStandard(payload) }); await refresh(); notify('Material added.'); onClose(); }
     catch (failure) { setError((failure as Error).message); setFields((failure as ApiError).fields || {}); } finally { setBusy(false); }
   }
   return { error, fields, busy, submit };
@@ -316,7 +317,7 @@ function useInputRules(iso: Row): MaterialInputOptions {
 function useSiteMaterials(iso: Row): Row[] {
   const { rows, allRows, siteId } = useWorkspace();
   const site = text(activeRows(rows, 'projects').find(project => project.id === iso.projectId)?.siteId) || siteId;
-  return useMemo(() => materialsOnSite(activeRows(rows, 'materials'), site, allRows.catalog_sites), [rows, allRows.catalog_sites, site]);
+  return useStandardMaterials(useMemo(() => materialsOnSite(activeRows(rows, 'materials'), site, allRows.catalog_sites), [rows, allRows.catalog_sites, site]));
 }
 
 function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) {

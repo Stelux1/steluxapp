@@ -1,3 +1,4 @@
+import { standardMaterials, useStandardMaterial } from './standard-materials.ts';
 import { savePqrPart } from './pqr-transfer.ts';
 import { PQR_PART } from '../shared/pqr-transfer.ts';
 import { currentSiteScope } from './site-scope.ts';
@@ -218,6 +219,22 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
   });
   // The welders that readable welds name but the account does not read: their code and name only, so the weld shows who welded it (SC2 N-H).
   const weldStamps = (rows: Record<string, Row[]>) => rows.welds?.length ? missingWelderStamps(rows.welds, rows.welders || [], id => withEveryMainProject(store, () => { try { return store.get('welders', id, true); } catch { return undefined; } })) : [];
+  if (pilots) {
+    app.get('/api/standard-materials', (req,res) => {
+      checkResourcePermission(req,'materials');
+      res.json(standardMaterials);
+    });
+    app.post('/api/standard-materials', (req,res) => {
+      checkResourcePermission(req,'materials');
+      // Weld users can select a fixed standard for a certificate but cannot author catalog entries.
+      const user = (req as AuthRequest).user;
+      if (user.pilot === 'weld' && canResource(user,'certifications','insert')) checkResourcePermission(req,'certifications','insert');
+      else if (canResource(user,'iso_materials','insert')) checkResourcePermission(req,'iso_materials','insert');
+      else checkResourcePermission(req,'materials','insert');
+      const row = useStandardMaterial(store,req.body.id,actorOf(req));
+      res.json(access.project('materials',access.record('materials',row.id)));
+    });
+  }
   app.get('/api/bootstrap', (req, res) => {
     const user = (req as AuthRequest).user;
     const sessionSiteId = pilots ? { sessionSiteId: (req as AuthRequest).sessionSiteId || '' } : {};

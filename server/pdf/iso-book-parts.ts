@@ -136,6 +136,18 @@ function isoFiles(rows: Rows, iso: Row): Row[] {
   const revisions = live(rows.revisions).filter(row => row.isoId === iso.id).map(row => row.id);
   return [...attachmentsOf(rows, 'isometrics', [iso.id]), ...attachmentsOf(rows, 'revisions', revisions)].sort(byCreated);
 }
+/** A later re-upload of an older number must not roll back the book. Ties prefer the newest upload. */
+export function bookDrawing(rows: Rows, iso: Row) {
+  const files = isoFiles(rows, iso);
+  const numbered = files.flatMap(file => {
+    const rev = /^ISO revision (\d+(?:\.\d+)?)$/i.exec(String(file.documentType))?.[1];
+    return rev ? [{file,rev}] : [];
+  });
+  const current = currentRevision(rows,iso.id,'ISO');
+  const best = /^\d+(?:\.\d+)?$/.test(current) && numbered.sort((a,b)=>Number(b.rev)-Number(a.rev) || byCreated(b.file,a.file))[0];
+  return best || {file: currentDrawingFile(rows,iso,'ISO'),rev:current};
+}
+
 /** The file of the CURRENT revision of a drawing kind (ISO, ITP, ITP 2); an upload without a revision counts as a fallback. */
 export function currentDrawingFile(rows: Rows, iso: Row, kind: 'ISO' | 'ITP' | 'ITP 2'): Row | undefined {
   const files = isoFiles(rows, iso), revision = currentRevision(rows, iso.id, kind);
@@ -181,7 +193,7 @@ export function partFiles(plan: PartPlan, context: BookContext, iso: Row): Row[]
     }
     case 'itp': return [...one(currentDrawingFile(rows, iso, 'ITP')), ...attachmentsOf(rows, 'itps', unique([iso.itpId]))];
     case 'itp2': return [...one(currentDrawingFile(rows, iso, 'ITP 2')), ...attachmentsOf(rows, 'itps', unique([iso.itp2Id]))];
-    case 'isometric': return one(currentDrawingFile(rows, iso, 'ISO'));
+    case 'isometric': return one(bookDrawing(rows, iso).file);
     case 'ndt-pre': return inspectionFiles(rows, iso, 'NDT PRE');
     case 'ndt': return inspectionFiles(rows, iso, 'NDT');
     case 'pwht': return inspectionFiles(rows, iso, 'PWHT');

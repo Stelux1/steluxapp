@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Download, FilePlus2, FileText, History, Lock, PencilLine, Printer, Trash2, Wrench } from 'lucide-react';
+import { CheckCircle2, Download, FilePlus2, FileText, History, Lock, PencilLine, Trash2, Wrench } from 'lucide-react';
 import type { AuditEvent, Row } from '../shared/types.ts';
 import { CUT_LIST_DIAMETERS } from '../shared/cut-list-fittings-data.ts';
-import { CUT_LIST_FITS, CUT_LIST_PRINT_COLUMNS, cutLength, fitField, fittingFitsDiameter, fittingMatches, formatLength, isCalculationLine, lineLengths, parseLength, printCells, sortLines, takeoffField } from '../shared/cut-list.ts';
+import { CUT_LIST_FITS, cutLength, fitField, fittingFitsDiameter, fittingMatches, formatLength, isCalculationLine, lineLengths, parseLength, sortLines, takeoffField } from '../shared/cut-list.ts';
 import { REASON_REQUIRED, isCompleted, isoRevisions, revisionLabel, revisionLines, type CutListRevisionMode, type CutListStandardsChoice } from '../shared/cut-list-revisions.ts';
 import { canEditCompletedCutList } from '../shared/cut-list-rights.ts';
 import { useWorkspace, activeRows } from './context.tsx';
@@ -32,7 +32,7 @@ const payloadOf = (draft: Draft, line?: Row) => ({ ...Object.fromEntries([...TEX
 const NEW = 'new';
 
 /** The column headings (the Excel sheet Calculation, ISO NAME being the isometric itself). */
-const HEADINGS = ['Line', 'SPOOL SECTION', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL LENGTH', 'BEVEL', 'EXTRA LENGTH', 'FIT 1', 'FIT 2', 'Take-off 1', 'Take-off 2', 'PASTUK LENGTH'];
+const HEADINGS = ['Line', 'SPOOL SECTION', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL LENGTH', 'BEVEL [pcs]', 'EXTRA LENGTH', 'FIT 1', 'FIT 2', 'Take-off 1', 'Take-off 2', 'SECTION LENGTH [mm]'];
 
 /**
  * MTO Pilot → isometric → Cut list: the calculation table of the client's cut list Excel, with print and Excel export, in
@@ -41,11 +41,11 @@ const HEADINGS = ['Line', 'SPOOL SECTION', 'DIA', 'MATERIAL', 'SCH / WT', 'TOTAL
  * except for administrators and accounts with "Edit completed cut lists", who correct it with a reason.
  */
 export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initialRevisionId?: string }) {
-  const { rows, user, canRecord, canReadReport, refresh, notify } = useWorkspace();
+  const { rows, user, canRecord, canReadReport, acceptCutLine, refresh, notify } = useWorkspace();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({}), [errors, setErrors] = useState<Record<string, string>>({});
   const [slots, setSlots] = useState([NEW]), serial = useRef(0);
   const pending = useRef(new Set<string>()), queue = useRef(Promise.resolve());
-  const [saving, setSaving] = useState<string[]>([]), [deleting, setDeleting] = useState<Row | null>(null), [printing, setPrinting] = useState(false);
+  const [saving, setSaving] = useState<string[]>([]), [deleting, setDeleting] = useState<Row | null>(null);
   const [chosen, setChosen] = useState(initialRevisionId), [dialog, setDialog] = useState<'' | 'complete' | 'revision' | 'history'>(''), [amending, setAmending] = useState(false), [reason, setReason] = useState('');
   const table = useRef<HTMLTableElement>(null);
   const revisions = useMemo(() => isoRevisions(rows.cut_list_revisions, iso.id), [rows, iso.id]);
@@ -59,7 +59,6 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
   const fittingRows = useMemo(() => activeRows(rows, 'cut_fittings'), [rows]);
   const fittings = useMemo(() => new Map((rows.cut_fittings || []).map(row => [row.id, row])), [rows]);
 
-  const project = rows.projects?.find(row => row.id === iso.projectId), site = rows.sites?.find(row => row.id === project?.siteId);
   const mayAmend = completed && canEditCompletedCutList(user) && canRecord('cut_list', 'edit');
   // A draft is edited as before; a completed revision only while an authorised account corrects it.
   const writable = completed ? mayAmend && amending : isCurrent;
@@ -67,14 +66,6 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
   const label = revisionLabel(selected?.revNo ?? 0);
 
   useEffect(() => { setDrafts({}); setErrors({}); setAmending(false); setReason(''); setSlots([NEW]); }, [iso.id, selected?.revNo ?? 0, completed]);
-  useEffect(() => {
-    if (!printing) return;
-    const done = () => { document.body.classList.remove('cut-list-printing'); setPrinting(false); };
-    document.body.classList.add('cut-list-printing'); window.addEventListener('afterprint', done);
-    const frame = requestAnimationFrame(() => window.print());
-    return () => { cancelAnimationFrame(frame); window.removeEventListener('afterprint', done); document.body.classList.remove('cut-list-printing'); };
-  }, [printing]);
-
   if (!canRecord('cut_list')) return <EmptyState title="Cut list restricted" description="Your permission profile does not include the cut list."/>;
 
   const draftFor = (id: string, line?: Row) => drafts[id] ?? (line ? draftOf(line) : newDraft(lines.at(-1)));
@@ -86,6 +77,9 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
     const draft = draftFor(id, line);
     if (pending.current.has(id) || !changed(draft, line)) { if (next) focusCell(next.row, next.column); return; }
     if (completed && !reason.trim()) { setErrors(current => ({ ...current, [id]: REASON_REQUIRED })); return; }
+    // Move to an existing free row immediately. A slow response must not steal focus back.
+    const advance = next && all[next.row] && all[next.row].id !== id;
+    if (advance) focusCell(next.row, next.column);
     pending.current.add(id);
     setSaving([...pending.current]); setErrors(({ [id]: _, ...rest }) => rest);
     const previous = queue.current;
@@ -94,12 +88,15 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
     await previous;
     try {
       if (completed) await post('/cut-list/amend', { revisionId: selectedId, action: line ? 'edit' : 'add', ...(line ? { lineId: line.id, _version: line._version } : {}), changes: payloadOf(draft, line), reason: reason.trim() });
-      else await api(`/records/cut_list${line ? `/${line.id}` : ''}`, { method: line ? 'PUT' : 'POST', body: JSON.stringify({ ...payloadOf(draft, line), ...(line ? { _version: line._version } : { isoId: iso.id, ...(selectedId ? { revisionId: selectedId } : {}) }) }) });
-      await refresh();
+      else {
+        const { record } = await api<{record: Row}>(`/records/cut_list${line ? `/${line.id}` : ''}`, { method: line ? 'PUT' : 'POST', body: JSON.stringify({ ...payloadOf(draft, line), ...(line ? { _version: line._version } : { isoId: iso.id, ...(selectedId ? { revisionId: selectedId } : {}) }) }) });
+        acceptCutLine(record);
+      }
+      if (completed) await refresh();
       if (!line) setSlots(old => old.length > 1 ? old.filter(key => key !== id) : old);
       setDrafts(({ [id]: _, ...rest }) => rest);
       if (completed) notify(`${label} corrected; the amended document is in the Attachments.`);
-      if (next) focusCell(next.row, next.column);
+      if (next && !advance && document.activeElement === document.body) focusCell(next.row, next.column);
     } catch (error) { setErrors(current => ({ ...current, [id]: (error as Error).message })); } finally {
       pending.current.delete(id);
       setSaving([...pending.current]);
@@ -130,11 +127,10 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
   const files = activeRows(rows, 'attachments').filter(row => row.entityType === 'isometrics' && row.entityId === iso.id && String(row.documentType).startsWith(`Cut list Rev ${label.slice(5)}`)).sort((a, b) => a._createdAt.localeCompare(b._createdAt));
 
   return <section className="panel cut-list-panel" aria-label="Cut list">
-    <div className="panel-heading"><div><h2>Cut list</h2><p className="cut-list-formula">PASTUK LENGTH = total length + extra length − 2 × bevel − fitting take-offs.{writable ? ' Enter saves the line; Esc undoes its changes.' : ''}</p></div>
+    <div className="panel-heading"><div><h2>Cut list</h2><p className="cut-list-formula">SECTION LENGTH [mm] = total length + extra length − 2 × bevel − fitting take-offs.{writable ? ' Enter saves the line; Esc undoes its changes.' : ''}</p></div>
       <div className="heading-actions">
         {canRecord('cut_fittings') && <Link className="btn" to={resourcePath('cut_fittings')}><Wrench size={15}/>Cut list standards</Link>}
         {canReadReport('cut-list', 'export') && <a className="btn" href={apiUrl(`/cut-list/export?isoId=${encodeURIComponent(iso.id)}${selectedId ? `&revisionId=${encodeURIComponent(selectedId)}` : ''}`)}><Download size={15}/>Excel</a>}
-        {canReadReport('cut-list', 'print') && <button type="button" className="btn" disabled={hasPendingChanges || !lines.length} title={hasPendingChanges ? "Finish edited rows or press Escape to discard changes" : undefined} onClick={() => setPrinting(true)}><Printer size={15}/>Print / PDF</button>}
       </div>
     </div>
     <div className="cut-list-revision-bar">
@@ -192,7 +188,7 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
           })}
           {EDITABLE_FITS.map((name, slot) => <td key={name} role="cell" data-label={`Fit ${slot + 1}`} className="fit-cell"><FittingSelect {...cell(name)} label={`Fit ${slot + 1}, line ${line ? text(line.name) : 'new'}`} value={draft[name]} fittings={fittingRows} byId={fittings} dia={draft.dia} onChange={value => setField(id, line, name, value)}/></td>)}
           {takeoffs.slice(0, EDITABLE_FITS.length).map((takeoff, slot) => <td key={slot} role="cell" data-label={`Take-off ${slot + 1}`} className="number-cell takeoff-cell">{draft[FIT_FIELDS[slot]] ? formatLength(takeoff) : '—'}</td>)}
-          <td role="cell" data-label="Pastuk length" className={`number-cell cut-length${length !== null && length <= 0 ? ' negative' : ''}`}>{length === null ? '—' : formatLength(length)}{legacy && Number(line.quantity) > 1 && <small> × {String(line.quantity)}</small>}{hasLegacyFits && <small className="legacy-takeoff">Earlier take-offs · {formatLength(legacyTakeoff)} mm</small>}</td>
+          <td role="cell" data-label="Section length [mm]" className={`number-cell cut-length${length !== null && length <= 0 ? ' negative' : ''}`}>{length === null ? '—' : formatLength(length)}{legacy && Number(line.quantity) > 1 && <small> × {String(line.quantity)}</small>}{hasLegacyFits && <small className="legacy-takeoff">Earlier take-offs · {formatLength(legacyTakeoff)} mm</small>}</td>
           <td role="cell" className="actions-cell">
             {!line && !completed && (slots.length > 1 || drafts[id]) && <button type="button" className="icon-btn" aria-label={`Remove unsaved row ${index - lines.length + 1}`} disabled={saving.includes(id)} onMouseDown={event => event.preventDefault()} onClick={() => {
               revert(id);
@@ -209,7 +205,6 @@ export function CutListPanel({ iso, initialRevisionId = '' }: { iso: Row; initia
     {dialog === 'complete' && <CompleteDialog iso={iso} revision={current} label={revisionLabel(current?.revNo ?? 0)} lines={lines.length} total={total} onClose={() => setDialog('')}/>}
     {dialog === 'revision' && current && <NewRevisionDialog iso={iso} current={current} onClose={() => setDialog('')} onCreated={id => setChosen(id)}/>}
     {dialog === 'history' && selected && <RevisionHistory revision={selected} onClose={() => setDialog('')}/>}
-    {printing && createPortal(<CutListPrint iso={iso} project={String(site?.name ?? '')} projectNo={String(project?.internnumber ?? '')} createdBy={completed ? String(selected?.completedByName || user.name) : user.name} revision={`${label}${completed ? '' : ' (draft)'}`} date={completed ? new Date(String(selected?.completedAt)) : new Date()} lines={lines.map(line => printCells({ ...line, material: line.material || '' }, String(iso.isoNo ?? ''), text(line.spoolSection), lineLengths(line, fittings).length))}/>, document.body)}
   </section>;
 }
 
@@ -293,17 +288,6 @@ function RevisionHistory({ revision, onClose }: { revision: Row; onClose: () => 
     </div>
     <div className="modal-footer"><button className="btn" onClick={onClose}>Close</button></div>
   </Modal>;
-}
-
-/** The printed cut list (the Excel sheet Print): Project = main project, Project no = subproject, Created by, Date; Heat No and QC empty for the shop. */
-function CutListPrint({ iso, project, projectNo, createdBy, revision, date, lines }: { iso: Row; project: string; projectNo: string; createdBy: string; revision: string; date: Date; lines: (string | number)[][] }) {
-  return <div className="cut-list-print" aria-hidden="true">
-    <h1>Cut List</h1>
-    <dl><div><dt>Project:</dt><dd>{project}</dd></div><div><dt>Created by:</dt><dd>{createdBy}</dd></div><div><dt>Project no:</dt><dd>{projectNo}</dd></div><div><dt>Date:</dt><dd>{(Number.isNaN(date.getTime()) ? new Date() : date).toLocaleDateString('en-GB')}</dd></div><div><dt>Revision:</dt><dd>{revision}</dd></div></dl>
-    <table><thead><tr>{CUT_LIST_PRINT_COLUMNS.map(column => <th key={column}>{column}</th>)}</tr></thead>
-      <tbody>{lines.map((cells, index) => <tr key={index}>{cells.map((value, column) => <td key={column} className={column === 4 || column === 5 ? 'number' : undefined}>{column === 4 && typeof value === 'number' ? formatLength(value) : String(value)}</td>)}</tr>)}</tbody></table>
-    <p className="cut-list-print-iso">{String(iso.isoNo ?? '')}</p>
-  </div>;
 }
 
 /**
