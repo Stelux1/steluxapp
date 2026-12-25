@@ -304,3 +304,21 @@ test('Remove only a direct ISO drawing and reject other attachments and stale ve
   assert.equal(f.store.get('isometrics',iso.id)._version,iso._version);
   assert.equal(f.store.get('attachments',other.id)._archived,false);
 });
+
+test('Add rev accepts a replacement ISO PDF with the same number and preserves history', async t => {
+  const f = await hostedFixture(t);
+  const isoId = 'iso-2';
+  for (const name of ['original.pdf', 'correction.pdf']) {
+    const form = new FormData();
+    form.set('isoId', isoId); form.set('type', 'ISO'); form.set('revNo', '27');
+    form.set('file', new Blob(['%PDF-1.4 test'], { type: 'application/pdf' }), name);
+    const response = await f.request('/api/revisions', 'POST', form);
+    assert.equal(response.status, 201, await response.text());
+  }
+  const iso = f.store.get('isometrics', isoId);
+  const revisions = f.store.list('revisions'), attachments = f.store.list('attachments');
+  assert.equal(iso.revNo, '27');
+  assert.equal(revisions.filter(r => r.isoId === isoId && r.revNo === '27').length, 2);
+  const { currentDrawingFile } = await import('../server/pdf/iso-book-parts.ts');
+  assert.equal(currentDrawingFile({ revisions, attachments }, iso, 'ISO')?.name, 'correction.pdf');
+});

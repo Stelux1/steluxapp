@@ -12,19 +12,34 @@ import { post, api, ApiError, formatDate, apiUrl } from './api.ts';
  * files, the PDF, the revision number (the next one is filled in) and a comment, saved in one request.
  */
 export function AddRevisionDialog({ iso, kind, onClose }: { iso: Row; kind: string; onClose: () => void }) {
-  const { rows, refresh, notify } = useWorkspace();
+  const { rows, refresh, notify, canRecord } = useWorkspace();
   const current = currentRevision(rows, iso.id, kind), type = revisionInputType(kind);
   const [revNo, setRevNo] = useState(nextRevisionNumber(current)), [comment, setComment] = useState(''), [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [problems, setProblems] = useState<Record<string, string>>({});
   const revisions = activeRows(rows, 'revisions').filter(row => row.isoId === iso.id && row.type === kind).sort((a, b) => b._createdAt.localeCompare(a._createdAt) || b.id.localeCompare(a.id));
   const files = activeRows(rows, 'attachments').filter(item => item.entityType === 'revisions' && revisions.some(row => row.id === item.entityId));
+  async function removeRevision(row: Row) {
+    const { currentId, replacement } = revisionRemoval(iso, revisions, row);
+    const change = currentId === row.id ? ' Current revision will be ' + replacement + '.' : '';
+    if (busy || !window.confirm('Delete ' + kind + ' revision ' + row.revNo + ' from ' + iso.isoNo + '? Its files will be archived.' + change)) return;
+    setBusy(true);
+    setError('');
+    try {
+      await post('/revisions/' + row.id + '/delete', { _version: row._version, isoVersion: iso._version });
+      await refresh();
+      if (currentId === row.id) setRevNo(nextRevisionNumber(replacement));
+      setProblems({});
+      notify('Revision deleted.');
+    } catch (failure) { setError((failure as Error).message); } finally { setBusy(false); }
+  }
   async function submit(event: FormEvent) {
     event.preventDefault(); setError(''); setProblems({});
     const number = revNo.trim();
     if (!number) { setProblems({ revNo: 'Enter a revision number.' }); setError('Enter a revision number.'); return; }
     if (type === 'number' && !Number.isFinite(Number(number))) { setProblems({ revNo: 'Enter a number.' }); setError('Enter the revision as a number.'); return; }
-    if (number === current) { setProblems({ revNo: 'Enter a different number.' }); setError('The new revision must differ from the current revision.'); return; }
+    if (number === current && (kind !== 'ISO' || !file)) { setProblems({ revNo: 'Enter a different number.' }); setError('The new revision must differ from the current revision.'); return; }
     if (file && !/\.pdf$/i.test(file.name)) { setProblems({ file: 'Choose a PDF file.' }); setError('Choose a PDF file.'); return; }
+    if (number === current && !window.confirm('Upload ' + file?.name + ' as the current drawing for Rev ' + current + '? Earlier files will remain in history.')) return;
     setBusy(true);
     try {
       const body = new FormData();
@@ -39,8 +54,12 @@ export function AddRevisionDialog({ iso, kind, onClose }: { iso: Row; kind: stri
       <div className="modal-body">
         {error && <div className="alert error" role="alert"><AlertCircle size={18}/><span>{error}</span></div>}
         <div className="field full-width"><span className="field-label">Current revisions:</span>
-          {revisions.length ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{revisions.map(row => { const attached = files.filter(item => item.entityId === row.id); return <li key={row.id}>{attached.length ? attached.map(item => <a key={item.id} className="revision-document" href={apiUrl(`/files/${item.id}`)} target="_blank" rel="noreferrer"><FileText size={15}/>{String(item.name)}<Download size={13}/></a>) : <span>Rev {String(row.revNo)}</span>}{row.comment ? <span> / {String(row.comment)}</span> : null}</li>; })}</ul> : <p className="muted">Rev {current}, no earlier revisions recorded.</p>}
+          {revisions.length ? <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{revisions.map(row => { const attached = files.filter(item => item.entityId === row.id); return <li key={row.id}>
+            <strong>Rev {String(row.revNo)}{row.id === revisions.find(item => String(item.revNo) === current)?.id ? ' (current)' : ''} </strong>
+            {attached.length ? attached.map(item => <a key={item.id} className="revision-document" href={apiUrl(`/files/${item.id}`)} target="_blank" rel="noreferrer"><FileText size={15}/>{String(item.name)}<Download size={13}/></a>) : null}{row.comment ? <span> / {String(row.comment)}</span> : null}{kind === 'ISO' && canRecord('revisions', 'delete', row) && <button type="button" disabled={busy} className="icon-btn" title="Delete revision" aria-label={`Delete ISO revision ${row.revNo}`} onClick={() => void removeRevision(row)}><Trash2 size={15}/></button>}
+          </li>; })}</ul> : <p className="muted">Rev {current}, no earlier revisions recorded.</p>}
         </div>
+        {kind === 'ISO' && <p className="muted">To replace the drawing without changing the revision, choose a PDF and enter the current number. Earlier files stay in history.</p>}
         <div className="field"><label htmlFor="add-rev-file">Isometric</label><input id="add-rev-file" type="file" accept=".pdf" aria-invalid={Boolean(problems.file)} disabled={busy} onChange={event => setFile(event.target.files?.[0] ?? null)}/>{problems.file && <small className="field-error" role="alert">{problems.file}</small>}</div>
         <div className="field"><label htmlFor="add-rev-number">Revision number</label><input id="add-rev-number" name="revNo" type={type} {...(type === 'number' ? { step: 0.01 } : {})} value={revNo} aria-invalid={Boolean(problems.revNo)} disabled={busy} onChange={event => setRevNo(event.target.value)}/>{problems.revNo && <small className="field-error" role="alert">{problems.revNo}</small>}</div>
         <div className="field"><label htmlFor="add-rev-comment">Comment</label><input id="add-rev-comment" name="comment" type="text" value={comment} disabled={busy} onChange={event => setComment(event.target.value)}/></div>

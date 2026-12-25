@@ -44,7 +44,7 @@ export function weldLength(store: Store, weld: Row) {
   return weld.diameterId ? Number(store.get('diameters', weld.diameterId, true).outline) || 0 : 0;
 }
 /** `inspectionRules`: the profile delivers the inspections flow (hosted), so the repair action also creates the repair weld. */
-export function runAction(store: Store, key: string, data: Input, actor: Actor, options: { inspectionRules?: boolean; hosted?: boolean } = {}) {
+export function runAction(store: Store, key: string, data: Input, actor: Actor, options: { drawingPdf?: boolean; inspectionRules?: boolean; hosted?: boolean } = {}) {
   if (!ACTIONS[key]) throw new AppError(404, 'This action does not exist.');
   if (key.startsWith('hydrotest-')) return runHydrotestAction(store, key, data, actor);
   if (WELD_ENTRY_ACTIONS.has(key)) return runWeldEntryAction(store, key, data, actor);
@@ -357,7 +357,7 @@ export function runAction(store: Store, key: string, data: Input, actor: Actor, 
       const revNo = str(data.revNo); if (!revNo) throw new AppError(422, 'Enter a revision number.');
       const field=type==='ISO'?'revNo':type==='ITP'?'itpRevNo':'itp2RevNo';
       const previous = iso[field]??store.list('revisions').filter(r => r.isoId === iso.id && r.type === type)[0]?.revNo??'0';
-      if (revNo === previous) throw new AppError(409, 'The new revision must differ from the current revision.');
+      if (revNo === previous && !(type === 'ISO' && options.drawingPdf)) throw new AppError(409, 'The new revision must differ from the current revision.');
       const record = add('revisions', { isoId: iso.id, type, revNo, previousRev: previous, date, comment: str(data.comment) });
       patch('isometrics', iso, { [field]:revNo });
       return { resource: 'revisions', record };

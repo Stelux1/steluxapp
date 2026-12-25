@@ -567,7 +567,7 @@ export function createApp(store: Store, dataDir: string, options: { releaseProfi
       const name=req.file?basename(req.file.originalname).replace(/[\r\n]/g,''):'';
       if(req.file&&!/\.(pdf|png|jpe?g|webp|csv|xlsx|docx|txt)$/i.test(name))throw new AppError(422,'Choose a PDF, image, CSV, Excel, Word, or text file.');if(pilots&&req.file&&!/\.pdf$/i.test(name))throw new AppError(422,'Choose a PDF file for the revision.');
       const result=store.transaction(()=>{
-        const revision=runAction(store,'revision',req.body,actorOf(req));
+        const revision=runAction(store,'revision',req.body,actorOf(req),{ drawingPdf: !!req.file && /\.pdf$/i.test(name) });
         const record=revision.record!;
         if(req.file){
           const attachment=store.create('attachments',{name,entityType:'revisions',entityId:record.id,documentType:`${record.type} revision ${record.revNo}`,mime:req.file.mimetype,size:req.file.size,note:record.comment||''},actorOf(req));
