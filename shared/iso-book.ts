@@ -38,7 +38,7 @@ export interface BookPartInfo {
  */
 export const FIXED_PART_ORDER = [
   'itp', 'isometric', 'ndt-pre', 'ndt', 'pwht',
-  'lisl', 'lisl-blank', 'weld-labels', 'pick-lists', 'punch-list', 'punch-list-blank', 'flange-report', 'certificate-index',
+  'lisl', 'lisl-blank', 'weld-labels', 'weld-cards', 'report-weld-labels', 'cut-list', 'pick-lists', 'punch-list', 'punch-list-blank', 'flange-report', 'certificate-index',
   'pqr', 'wps', 'ndt-process-docs', 'welders-summary', 'visual-reports', 'prefab-release', 'field-release',
   'material-certificates', 'mto-report',
 ] as const;
@@ -46,6 +46,7 @@ export const FIXED_PART_ORDER = [
 export const FIXED_PART_LABELS: Record<string, string> = {
   itp: 'ITP documents', isometric: 'Isometric',
   'ndt-pre': 'NDT Pre', ndt: 'NDT', pwht: 'PWHT',
+  'weld-cards': 'Weld card', 'report-weld-labels': 'Weld labels (Reports)', 'cut-list': 'Cut list',
   'lisl-blank': 'Blank LISL', 'weld-labels': 'Weld Label', 'pick-lists': 'Pick lists', 'punch-list': 'Punch list', 'punch-list-blank': 'Punch list (blank)',
   'flange-report': 'Flange report', 'certificate-index': 'Certificate index', pqr: 'PQR', wps: 'WPS',
   'ndt-process-docs': 'NDT process documents', 'welders-summary': "Welder's summary", 'visual-reports': 'Visual reports',
@@ -54,7 +55,7 @@ export const FIXED_PART_LABELS: Record<string, string> = {
 };
 
 /** Retired ISO Book parts are omitted from the picker and refused during generation. */
-export const REMOVED_BOOK_PARTS = ['task-sheet', 'itp2', 'lisl:lisl', 'lisl:lisl-a3', 'lisl:lisl-gu', 'lisl:lisl-mv', 'lisl:lisl-wq', 'lisl:lisl-gu-rev2', 'lisl:lisl-iss', 'lisl:lisl-gu-rev3', 'lisl:lisl-wq2'];
+export const REMOVED_BOOK_PARTS = ['task-sheet', 'itp2', 'lisl:lisl', 'lisl:lisl-a3', 'lisl:lisl-mv', 'lisl:lisl-wq', 'lisl:lisl-gu-rev2', 'lisl:lisl-iss', 'lisl:lisl-gu-rev3', 'lisl:lisl-wq2'];
 
 /** Keys: `lisl:<registry key>` for each LISL document, `attachment:<attachment name id>` for each custom attachment name. */
 export const lislPartKey = (documentKey: string) => `lisl:${documentKey}`;

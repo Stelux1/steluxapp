@@ -190,6 +190,8 @@ export const qrBlock = (data: string, size: number): Block => ({ height: () => s
 export type Cell = string | number | null | undefined | (string | number | null | undefined)[];
 export interface TableColumn { header: string | string[]; /** Relative width. */ width: number; align?: 'left' | 'right' | 'center' }
 export interface TableSpec {
+  /** Fit headers and body text first, then share surplus width among the indicated writing columns. */
+  writingColumns?: number[];
   /** Two material sides on the left, one joint centered on their boundary on the right. */
   pairs?: { split: number; sideLines: number[]; connected: boolean[] };
   columns: TableColumn[];
@@ -265,6 +267,19 @@ export class PdfBuilder {
   space(height: number) { this.current(); this.cursor += height; }
 
   private tableLayout(spec: TableSpec): TableLayout {
+    if (spec.writingColumns?.length) {
+      const size = spec.size ?? 7, headerSize = spec.headerSize ?? size, pad = spec.padding ?? 2.5;
+      const writing = spec.writingColumns;
+      const widths = spec.columns.map((column, i) => Math.max(writing.includes(i) ? 46 : 0,
+        ...[column.header].flat().map(label => this.metrics.measure(label, 'bold', headerSize) + 2 * pad + 2)));
+      const extra = widths.map((min, i) => spec.rows.reduce((needed, row) =>
+        Math.max(needed, ...cellLines(row[i]).map(value => this.metrics.measure(value, 'regular', size) + 2 * pad + 2 - min)), 0));
+      const budget = Math.max(0, this.contentWidth - widths.reduce((a,b) => a+b, 0));
+      const wanted = extra.reduce((a,b) => a+b, 0);
+      const scale = wanted ? Math.min(1, budget / wanted) : 0;
+      const spare = Math.max(0, budget - wanted) / writing.length;
+      return { size, headerSize, pad, widths: widths.map((min,i) => min + extra[i] * scale + (writing.includes(i) ? spare : 0)) };
+    }
     const total = spec.columns.reduce((sum, column) => sum + column.width, 0);
     return { widths: spec.columns.map(column => column.width / total * this.contentWidth), size: spec.size ?? 7, headerSize: spec.headerSize ?? spec.size ?? 7, pad: spec.padding ?? 2.5 };
   }

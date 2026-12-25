@@ -37,6 +37,8 @@
   .cut-list-print table{width:100%;border-collapse:collapse}
   .cut-list-print th,.cut-list-print td{border:1px solid #000;padding:4px 5px;text-align:left}
   .cut-list-print th{font-weight:600;background:#eee}
+  .cut-list-print th:nth-child(-n+7){width:1%;white-space:nowrap}
+  .cut-list-print td:nth-child(-n+7){max-width:40mm;overflow-wrap:break-word}
   .cut-list-print td.number{text-align:right}
   .cut-list-print td:nth-child(8),.cut-list-print td:nth-child(9){min-width:70px}
   .cut-list-print tr{break-inside:avoid}

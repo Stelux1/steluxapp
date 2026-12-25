@@ -139,7 +139,11 @@ export interface CutListSheet { project: string; projectNo: string; createdBy: s
 export function cutListWorkbook(sheet: CutListSheet) {
   const workbook = new ExcelJS.Workbook(); workbook.creator = 'Blitzkrieg';
   const ws = workbook.addWorksheet('Cut list', { pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 } });
-  ws.columns = [24, 22, 10, 12, 14, 9, 16, 14, 10].map(width => ({ width }));
+  const widths = CUT_LIST_PRINT_COLUMNS.map((label,i) => sheet.lines.reduce<number>((width, line) =>
+    Math.max(width, Math.min(40, String(line[i] ?? '').length + 3)), Math.max(label.length + 3, i >= 7 ? 14 : 9)));
+  const spare = Math.max(0, 135 - widths.reduce((a,b) => a+b, 0));
+  widths[7] += spare / 2; widths[8] += spare / 2;
+  ws.columns = widths.map(width => ({ width }));
   ws.getCell('A1').value = 'Cut List'; ws.getCell('A1').font = { bold: true, size: 16 };
   ws.getCell('A3').value = 'Project:'; ws.getCell('B3').value = sheet.project;
   ws.getCell('A4').value = 'Project no:'; ws.getCell('B4').value = sheet.projectNo;
@@ -151,6 +155,7 @@ export function cutListWorkbook(sheet: CutListSheet) {
   for (const line of sheet.lines) ws.addRow(line);
   for (let number = 7; number <= ws.rowCount; number++) for (let column = 1; column <= CUT_LIST_PRINT_COLUMNS.length; column++) {
     const cell = ws.getRow(number).getCell(column); cell.border = { top: border, left: border, bottom: border, right: border };
+    if (number > 7) cell.alignment = { wrapText: true, vertical: 'middle' };
     if (number > 7 && column === 5) cell.numFmt = '0.00';
   }
   ws.views = [{ state: 'frozen', ySplit: 7 }];

@@ -50,8 +50,6 @@ const byCreated = (a: Row, b: Row) => a._createdAt.localeCompare(b._createdAt) |
  */
 export const NOT_IN_BOOK: Record<string, string> = {
   'welder-card': 'The welder card is printed from the Welders page; it is a welder document, not an isometric document.',
-  'weld-cards': 'Weld cards are cut out and handed to the welders; the book has no Weld card part.',
-  'weld-labels': 'Weld labels of the Reports menu choose their grid and welds; the book\'s Weld Label part prints its own labels (iso-book-weld-labels.ts).',
   'material-labels': 'Material labels are stuck on stock; they belong to the inventory, not to an isometric.',
   'pick-sheet': 'A pick sheet is the handler\'s list of one transfer order between storehouses and project sites; it belongs to no isometric.',
   'flange-labels': 'Flange labels are printed for the flanges ticked on the Flange Management page; the book\'s Flange labels part stays deferred.',
@@ -65,6 +63,8 @@ export const NOT_IN_BOOK: Record<string, string> = {
 /** The part a registry document fills: its own `bookPart`, else a match on its key (names of other agents' documents follow the reference's wording). */
 export function partOfDocument(definition: AnyPdfDefinition): string | undefined {
   const key = definition.key.toLowerCase(), part = definition.bookPart;
+  if (key === 'weld-cards') return key;
+  if (key === 'weld-labels') return 'report-weld-labels';
   if (key in NOT_IN_BOOK) return undefined;
   if (part && part !== 'lisl') return part;
   if (part === 'lisl' || ('report' in definition && definition.report === 'lisl') || key.startsWith('lisl')) return /blank|template/.test(key) ? 'lisl-blank' : lislPartKey(definition.key);
@@ -79,8 +79,10 @@ export function partOfDocument(definition: AnyPdfDefinition): string | undefined
   return undefined;
 }
 
-const FILE_PARTS = new Set(['itp', 'itp2', 'isometric', 'ndt-pre', 'ndt', 'pwht', 'pqr', 'wps', 'ndt-process-docs', 'visual-reports', 'prefab-release', 'field-release', 'material-certificates']);
+const FILE_PARTS = new Set(['cut-list', 'itp', 'itp2', 'isometric', 'ndt-pre', 'ndt', 'pwht', 'pqr', 'wps', 'ndt-process-docs', 'visual-reports', 'prefab-release', 'field-release', 'material-certificates']);
 const MISSING: Record<string, string> = {
+  'cut-list': 'No completed cut list PDF is available for this isometric.',
+  'weld-cards': 'No weld is recorded for this isometric.', 'report-weld-labels': 'No weld is recorded for this isometric.',
   itp: 'No ITP document is uploaded for the current revision.', itp2: 'No ITP 2 document is uploaded for the current revision.',
   isometric: 'No drawing file is uploaded for the current revision.',
   'ndt-pre': 'No NDT Pre report file is uploaded on the welds.', ndt: 'No NDT report file is uploaded on the welds.', pwht: 'No PWHT report file is uploaded on the welds.',
@@ -171,6 +173,12 @@ export function partFiles(plan: PartPlan, context: BookContext, iso: Row): Row[]
   const rows = context.rows;
   const one = (file: Row | undefined) => file ? [file] : [];
   switch (plan.key) {
+    case 'cut-list': {
+      // An amendment replaces attachmentId on the same revision. Never fall back to a superseded file.
+      const latest = live(rows.cut_list_revisions).filter(row => row.isoId === iso.id && row.status === 'Completed')
+        .sort((a,b) => Number(b.revNo) - Number(a.revNo))[0];
+      return latest?.attachmentId ? one(attachmentsOf(rows, 'isometrics', [iso.id]).find(file => file.id === latest.attachmentId)) : [];
+    }
     case 'itp': return [...one(currentDrawingFile(rows, iso, 'ITP')), ...attachmentsOf(rows, 'itps', unique([iso.itpId]))];
     case 'itp2': return [...one(currentDrawingFile(rows, iso, 'ITP 2')), ...attachmentsOf(rows, 'itps', unique([iso.itp2Id]))];
     case 'isometric': return one(currentDrawingFile(rows, iso, 'ISO'));
@@ -196,7 +204,7 @@ export function partFiles(plan: PartPlan, context: BookContext, iso: Row): Row[]
 /** What the part holds for the isometric and the account: permitted generators and downloadable files, or the reason it is disabled. */
 export function partState(plan: PartPlan, context: BookContext, iso: Row): PartState {
   // The ISO Book is standard (client change list 22.11.2026): no setting of the main project removes a part any more.
-  if (plan.key === 'weld-labels' && !weldsOf(context.rows, iso).length) return { available: false, reason: plan.missing, generators: [], files: [] };
+  if (['weld-labels', 'report-weld-labels', 'weld-cards'].includes(plan.key) && !weldsOf(context.rows, iso).length) return { available: false, reason: plan.missing, generators: [], files: [] };
   const permitted = plan.generators.filter(definition => [context.user, ...(context.alsoUsers || [])].some(account => canDocument(account, definition)));
   // A document of its own record contributes only when the isometric has such a record (a request, a release, a pick list).
   const printable = permitted.filter(definition => definition.scope !== 'scoped' || !definition.bookRuns || definition.bookRuns(context.rows, iso).length > 0);
