@@ -407,7 +407,7 @@ export function lislGuPdf(input: OwnerFormInput) {
       const { base, site } = model;
       const iso = base.iso;
       const xRay = String(iso.xRay ?? '').trim();
-      const header = await lislReportHeader(pdf, 'LISL Report', {
+      const header = await lislReportHeader(pdf, `ISO ${String(iso.isoNo ?? '')} - LISL Report`, {
         ...base, iso: { ...iso, xRay: xRay && !xRay.includes('%') ? xRay + '%' : xRay },
       }, input.company);
       const summary = frameRow([

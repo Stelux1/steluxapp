@@ -166,6 +166,22 @@ test('Weld Label: one label per weld with weld number, ISO number, spool, main p
   assert.equal((await f.book(f.admin, { isoIds: [empty.id], parts: ['weld-labels'] })).status, 422);
 });
 
+test('browser preview names the ISO Book and rotates only the print report', async t => {
+  const f = await fixture(t);
+  for (const rotate of [1,0]) {
+    const response = await f.admin.request('/iso-book/preview.pdf?isoId=iso-1&parts=lisl:lisl-gu&parts=lisl-blank&rotatePrint=' + rotate, {pilot:'mto'});
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-disposition'),'inline; filename="ISO Book STX-CW-001.pdf"');
+    const bytes = await pdfOf(response);
+    const doc = await PDFDocument.load(bytes);
+    assert.deepEqual(doc.getPages().map(page => page.getRotation().angle), [0, rotate*180, 0]);
+    const pages = (await readPdf(bytes)).pages;
+    assert.ok(pages[1].text.includes('ISO STX-CW-001 - LISL Report'));
+    assert.ok(pages[2].text.includes('Blank LISL'));
+    if (process.env.PRINT_DUMP && !rotate) writeFileSync(process.env.PRINT_DUMP, bytes);
+  }
+});
+
 test('book certificate index only includes certificates used on this isometric, including an empty sheet', async t => {
   const f = await fixture(t);
   const iso = f.store.get('isometrics', 'iso-1');
@@ -205,7 +221,7 @@ test('the merged book: cover with selected contents; parts in order; footer numb
   await ok(await f.upload(f.admin, 'certifications', 'certificate-3', await f.document('CERT3', 1), 'unused.pdf'));
   const parts = ['itp', 'isometric', 'ndt', 'wps', 'material-certificates', 'lisl-blank', 'weld-labels', 'welders-summary', ...(await f.parts(f.admin, 'iso-1')).parts.filter(part => part.source === 'custom' && part.available).map(part => part.key)];
   const response = await f.book(f.admin, { isoIds: ['iso-1'], parts });
-  assert.match(response.headers.get('content-disposition') || '', /^attachment; filename="\d{4}-\d\d-\d\d-STX-2401-ISO-Book-STX-CW-001\.pdf"$/);
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="ISO Book STX-CW-001.pdf"');
   assert.equal(response.headers.get('cache-control'), 'no-store');
   const bytes = await pdfOf(response.clone());
   // Maintainers: ISO_BOOK_DUMP=<file> writes this book to look at it.

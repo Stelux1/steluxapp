@@ -31,8 +31,14 @@ export function prepareWelderData(store: Store, key: string, input: Record<strin
     }
   }
   // Type of material (catalog columns): the name is the specification and grade, kept up to date when either changes.
-  if (key === 'material_types' && catalogMaterialType(merged) && (!existing || ['materialSpec', 'materialGrade', 'standardSystem'].some(name => name in input) || blank(merged.name))) { next.name = materialTypeName(merged); merged = { ...merged, name: next.name }; }
+  const designationOnly = key === 'material_types' && !('materialGrade' in input || 'materialSpec' in input) && ('name' in input || Boolean(existing));
+  if (!designationOnly && key === 'material_types' && catalogMaterialType(merged) && (!existing || ['materialSpec', 'materialGrade', 'standardSystem'].some(name => name in input) || blank(merged.name))) { next.name = materialTypeName(merged); merged = { ...merged, name: next.name }; }
   const errors: Record<string, string> = { ...hostedRequiredErrors(key, merged), ...unitErrorsOf };
+  if (designationOnly) {
+    delete errors.standardSystem;
+    delete errors.materialGrade;
+    if (blank(merged.name)) errors.name = 'Material designation is required.';
+  }
   // Add storehouse (MTO Pilot, reference #addLager type=1): a new storehouse holds materials; the form does not show Used for.
   if (key === 'warehouses' && !existing && next.use === undefined) next.use = 'Materials';
   if (key === 'certifications' || key === 'welding_wires') {

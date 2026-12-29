@@ -75,3 +75,7 @@
 .catalog-dropdown button, .catalog-dropdown small { display:block; width:100%; text-align:left; padding:9px 12px; font:inherit; color:inherit; background:transparent; border:0; }
 .catalog-dropdown button { cursor:pointer; border-bottom:1px solid var(--line); }
 .catalog-dropdown button:hover, .catalog-dropdown button[aria-selected=true] { background:#eaf1ff; color:#183d87; }
+
+.catalog-material-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;align-items:start}
+.catalog-material-row > .field.full-width {grid-column:auto;min-width:0}
+@media(max-width:560px){.catalog-material-row{grid-template-columns:1fr}}

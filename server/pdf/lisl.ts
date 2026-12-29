@@ -70,16 +70,17 @@ export async function lislReportHeader(pdf: PdfBuilder, title: string, data: Lis
 export async function lislPdf(input: LislPdfInput) {
   const { model, options, variant, company, signature } = input, a3 = variant === 'a3';
   const page: PageSetup = a3 ? { size: 'A3', orientation: 'landscape', margins: { left: 24, right: 24 } } : variant === 'blank' ? LISL_BLANK_PAGE : { ...LISL_BLANK_PAGE, orientation: 'portrait' };
-  const title = a3 ? 'LISL Report' : `ISO ${String(model.iso.isoNo ?? '')} - LISL Report`;
+  const title = variant === 'blank' ? 'Blank LISL' : `ISO ${String(model.iso.isoNo ?? '')} - LISL Report`;
   const definition = {
     page, title, generatedAt: input.generatedAt,
     async layout(pdf: PdfBuilder) {
       const signatureImage = options.signaturePerPage && signature ? await pdf.embedImage(signature.content) : null;
       const signatureName = signature?.nameUnder ? signature.name : null;
       const header = await lislReportHeader(pdf, title, model, company);
-      const columnSet = lislColumns(a3);
-      const rows: Cell[][] = variant === 'blank' ? Array.from({ length: BLANK_ROWS }, () => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, columnSet, options.weldRecord));
-      const table: TableSpec = { columns: columnSet.map(column => ({ header: column.header, width: column.width })), rows, size: a3 ? 6.5 : 6, headerSize: a3 ? 6.5 : 6, fit: 'truncate', minLines: 2, padding: 2.5 };
+      const blankHeaders = ['Weld no.', 'Type', 'Welder', 'Charge number 1', 'Diameter 1', 'Charge number 2', 'Diameter 2', 'Weld process', 'WPS number'];
+      const columnSet = variant === 'blank' ? blankHeaders.map((header,i) => ({header,width:[8,10,10,15,10,15,10,13,13][i]})) : lislColumns(a3);
+      const rows: Cell[][] = variant === 'blank' ? Array.from({ length: BLANK_ROWS }, () => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, lislColumns(a3), options.weldRecord));
+      const table: TableSpec = { columns: columnSet.map(column => ({ header: column.header, width: column.width })), rows, size: variant === 'blank' ? 8 : a3 ? 6.5 : 6, headerSize: variant === 'blank' ? 8 : a3 ? 6.5 : 6, fit: 'truncate', minLines: 2, padding: 2.5 };
       const labels = lislAcceptanceLabels(model, company?.company.name), company_ = labels[0];
       const acceptance = acceptanceBox('Acceptance', labels, signatureImage, signatureName);
       return { header, table, after: [acceptance], ...(signatureImage ? { footerBlock: signatureLine(company_, signatureImage, signatureName) } : {}) };

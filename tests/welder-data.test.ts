@@ -175,7 +175,11 @@ test('hosted rules: required abbreviations, ranges, index numbers and the ISO / 
   assert.equal((await f.request('/api/records/welder_customs_catalog', 'POST', { name: 'W10 Custom', abbreviation: 'W10', diameterFrom: '50', diameterTo: '100', wtFrom: '3', wtTo: '12' })).status, 201);
   assert.equal((await f.request('/api/records/diameters', 'POST', { diameter: '99"' })).status, 422);
   assert.equal((await f.request('/api/records/diameters', 'POST', { diameter: '99"', size: 273.1, sizeinch: 99, outline: 858 })).status, 201);
-  // Type of material: standard system and grade are required; the name is specification + grade.
+  // Material Grades accepts a direct designation and preserves support for older catalog imports.
+  for (const row of [{name:'P355GH'},{name:'S355J2',standardSystem:'EN'}]) {
+    response = await f.request('/api/records/material_types', 'POST', row);
+    assert.equal(response.status, 201, await response.clone().text());
+  }
   assert.equal((await f.request('/api/records/material_types', 'POST', { materialSpec: 'ASTM A105 / ASME SA-105' })).status, 422);
   response = await f.request('/api/records/material_types', 'POST', { standardSystem: 'ASME / ASTM', materialSpec: 'ASTM A105 / ASME SA-105', materialGrade: 'A105', productForm: 'Forging', materialDescription: 'Carbon / alloy steel; forging / flange applications', iso15608: '1.2', isoAsme: 'client value' });
   assert.equal(response.status, 201); const created = (await json(response)).record; assert.equal(created.name, 'ASTM A105 / ASME SA-105 A105'); assert.equal(created.isoAsme, '1.2');

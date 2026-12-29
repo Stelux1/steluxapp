@@ -318,6 +318,14 @@ export function catalogResource(resource: Resource): Resource {
  */
 export const PILOT_HIDDEN_FIELDS: Record<string, Record<string, string[]>> = { weld: { spools: ['laydownId', 'serviceCompanyId'] } };
 export function pilotResource(resource: Resource, pilot: string | undefined): Resource {
+  if (pilot && resource.key === 'material_types') {
+    const columns = ['name','standardSystem'];
+    return { ...resource, title:'Material Grades', singular:'material grade', wording:undefined,
+      description:'Manage material designations and their standards.', columns,
+      fields:resource.fields.filter(field => columns.includes(field.name)).map(field => field.name === 'name'
+        ? {...field, label:'Material designation', hidden:false, required:true, readonly:false, generated:false}
+        : {...field, required:false, intro:undefined, blank:'Optional', options:[...new Set(['ASTM','EN',...(field.options || [])])]}) };
+  }
   const hidden = pilot ? PILOT_HIDDEN_FIELDS[pilot]?.[resource.key] : undefined;
   if (!hidden) return resource;
   return { ...resource, fields: resource.fields.map(field => hidden.includes(field.name) ? { ...field, hidden: true, required: false } : field), columns: resource.columns.filter(name => !hidden.includes(name)) };

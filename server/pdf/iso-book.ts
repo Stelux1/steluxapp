@@ -233,7 +233,7 @@ async function renderSkipped(skipped: SkippedFile[], now: Date, single: boolean)
   });
 }
 
-export interface BookInput { cover: CoverModel | null; chunks: Chunk[]; skipped: SkippedFile[]; now: Date }
+export interface BookInput { rotatePrint?: boolean; cover: CoverModel | null; chunks: Chunk[]; skipped: SkippedFile[]; now: Date }
 
 /**
  * Appends one book to `out`: cover with the table of contents, the chunks in the order given, the "not included" page.
@@ -290,6 +290,7 @@ export async function appendBook(out: PDFDocument, font: PDFFont, input: BookInp
   if (notIncluded) budget.addPages(notIncluded.pages);
   const units: Unit[] = [...(coverDocument ? [coverDocument] : []), ...chunks.flatMap(chunk => chunk.units), ...(notIncluded ? [notIncluded] : [])];
   const total = units.reduce((sum, unit) => sum + unit.pages, 0);
+  const printUnits = new Set(chunks.filter(chunk => ['isometric','lisl','lisl:lisl-gu'].includes(chunk.key)).flatMap(chunk => chunk.units));
   const drawings = new Map(chunks.filter(chunk => chunk.key === 'isometric').flatMap(chunk => chunk.units.map(unit => [unit,chunk.isoNo] as const)));
   const bold = await out.embedFont(StandardFonts.HelveticaBold);
   const logo = cover?.brand?.logo;
@@ -318,6 +319,7 @@ export async function appendBook(out: PDFDocument, font: PDFFont, input: BookInp
         const label = `ISO book page ${number}/${total}`;
         page.drawText(label, { x: (page.getWidth() - font.widthOfTextAtSize(label, 7)) / 2, y: 31.5, size: 7, font, color: rgb(0.3, 0.3, 0.3) });
       }
+      if (input.rotatePrint && printUnits.has(unit)) page.setRotation(degrees((page.getRotation().angle + 180) % 360));
     }
   }
 }

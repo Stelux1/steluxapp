@@ -283,7 +283,7 @@ function SearchChoice({ label, placeholder, empty, options, value, onChange, err
   return <div className="field full-width"><label htmlFor={id}>{label}{required && <span className="required"> *</span>}</label>
     <input id={id} type="search" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-list'}
       aria-activedescendant={open && shown[active] ? id+'-'+active : undefined}
-      autoComplete="off" placeholder={placeholder} value={query} onFocus={event => { if (value) event.target.select(); }}
+      autoComplete="off" placeholder={placeholder} value={query} onFocus={event => { if (value) event.target.select(); else setOpen(true); }}
       onBlur={() => setOpen(false)} onChange={event => {
         setQuery(event.target.value); setOpen(Boolean(event.target.value.trim())); setActive(0); onChange('');
       }} onKeyDown={event => {
@@ -366,25 +366,24 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   const site = text(rows.projects?.find(project => project.id === iso.projectId)?.siteId);
   const inventory = useMemo(() => availableInventory(rows), [rows]);
   const needs = useMemo(() => isoOutstanding(rows, iso.id), [rows, iso.id]);
-  const types = useMemo(() => new Map((rows.material_types || []).map(row => [row.id, text(row.name)])), [rows]);
+  const types = useMemo(() => new Map(activeRows(rows, 'material_types').map(row => [row.id, text(row.name)])), [rows]);
   const catalog = useMemo(() => materials.map(row => {
     const type = types.get(text(row.typeId)) || text(row.type);
     return { value: row.id, type, label: [row.materialNo, row.articleNo, row.description, type, unitOf(row.uom)].filter(Boolean).join(' — ') };
   }),[materials,types]);
-  const typeOptions = [...new Set(catalog.map(item => item.type).filter(Boolean))].sort(byText);
+  const typeOptions = [...new Set([...types.values(), ...catalog.map(item => item.type)].filter(Boolean))].sort(byText);
   return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialId, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
-    <label className="field"><span>Type of material</span>
-      <input type="search" list="catalog-types" placeholder="All material types" value={typeFilter}
-        onChange={event => {setTypeFilter(event.target.value); setMaterialId('');}}/>
-      <datalist id="catalog-types">{typeOptions.map(type => <option key={type} value={type}/>)}</datalist>
-    </label>
+    <div className="full-width catalog-material-row">
+      <Choice label="Material grade" value={typeFilter} options={typeOptions.map(value => ({value,label:value}))}
+        empty="All grades" onChange={value => {setTypeFilter(value); setMaterialId('');}}/>
+      <SearchChoice key={typeFilter} label="Material" placeholder="Search material" empty="No materials found."
+        options={catalog.filter(item => !typeFilter || item.type === typeFilter || item.label.toLowerCase().includes(typeFilter.toLowerCase()))}
+        value={materialId} onChange={setMaterialId} error={fields.materialId} required/>
+    </div>
+    <FieldInput field={{ name: 'quantity', label: 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
     <ReadOnly label="UOM" value={unit || '—'}/>
-    <SearchChoice key={typeFilter} label="Material" placeholder="Search material" empty="No materials found."
-      options={catalog.filter(item => item.type.toLowerCase().includes(typeFilter.trim().toLowerCase()))}
-      value={materialId} onChange={setMaterialId} error={fields.materialId} required/>
-    <FieldInput field={{ name: 'quantity', label: unit ? `Quantity (${unit})` : 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
+    <Choice label="Type (Shop / Field)" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
     <Choice label="Revision" value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
-    <Choice label="Type" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
     {selected && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
       <StockComparison available={Math.max(0,inventory.get(site+'|catalog:'+materialId) || 0)}
         needed={(needs.get('catalog:'+materialId) || 0) + Math.max(0,Number(quantity) || 0)} unit={unit}/>

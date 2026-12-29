@@ -103,7 +103,7 @@ test('LISL Report (A3) is landscape with attest number and NDT PRE columns; the 
   const f = await fixture(t);
   const a3 = (await readPdf(await pdf(await f.admin.request('/pdf/lisl-a3?isoId=iso-1', { pilot: 'weld' })))).pages[0];
   assert.deepEqual([a3.width, a3.height], [1191, 842]);
-  for (const label of ['LISL Report', 'Attest number', 'PRE 1', 'PRE 5', 'NDT Rp/Nr.', 'WN', 'Welder']) assert.ok(a3.text.includes(label), label);
+  for (const label of ['ISO STX-CW-001 - LISL Report', 'Attest number', 'PRE 1', 'PRE 5', 'NDT Rp/Nr.', 'WN', 'Welder']) assert.ok(a3.text.includes(label), label);
   assert.equal(a3.text.filter(line => line === 'NDT Rp/Nr.').length, 10);
   const blank = await f.admin.request('/pdf/lisl-blank?isoId=iso-1', { pilot: 'weld' });
   assert.match(blank.headers.get('content-disposition') || '', /-LISL-template\.pdf/);
@@ -111,7 +111,7 @@ test('LISL Report (A3) is landscape with attest number and NDT PRE columns; the 
   assert.equal(blankDocument.pages.length, 1);
   const page = blankDocument.pages[0];
   assert.deepEqual([page.width, page.height], [842, 595]);
-  for (const label of ['Iso number', 'Chg.No.', 'Acceptance']) assert.ok(page.text.includes(label), label);
+  for (const label of ['Blank LISL', 'Iso number', 'Weld no.', 'Type', 'Welder', 'Charge number 1', 'Diameter 1', 'Charge number 2', 'Diameter 2', 'Weld process', 'WPS number', 'Acceptance']) assert.ok(page.text.includes(label), label);
   for (const weld of f.store.list('welds').filter(row => row.isoId === 'iso-1')) assert.ok(!page.text.includes(String(weld.weldNo)), 'no weld rows on the blank template');
 });
 

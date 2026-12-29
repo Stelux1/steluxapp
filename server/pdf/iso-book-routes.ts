@@ -28,7 +28,6 @@ export interface IsoBookRouteDependencies {
   publicOrigin?: string;
 }
 
-const safe = (value: unknown, fallback: string) => String(value ?? '').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
 const CHUNK = 64 * 1024;
 
 /**
@@ -173,11 +172,11 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
     res.setHeader('Cache-Control', 'no-store'); res.json(body);
   });
 
-  app.post('/api/iso-book', async (req, res) => {
+  const generate = async (req: Request, res: Response, body: unknown, inline: boolean) => {
     if (!enabled) throw new AppError(404, 'This resource could not be found.');
-    const refusal = bookRequestError(req.body);
+    const refusal = bookRequestError(body);
     if (refusal) throw new AppError(422, refusal);
-    const request = { grouping: 'by-isometric', ...req.body } as BookRequest;
+    const request = { grouping: 'by-isometric', ...(body as Record<string,unknown>) } as BookRequest & { rotatePrint?: boolean };
     const isometrics = isometricsOf(req, request.isoIds), now = new Date(), environment = environmentFor(req, now);
     const plans = plansOf(isometrics.map(environment)), chosen = new Set(request.parts);
     for (const key of chosen) if (!plans.some(plan => plan.key === key)) throw new AppError(422, 'One of the chosen parts does not exist.');
@@ -209,26 +208,32 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
       // The chunks were collected isometric by isometric; a stable sort by part keeps that order inside each part.
       const order = new Map(selected.map((plan, index) => [plan.key, index]));
       all.sort((a, b) => order.get(a.key)! - order.get(b.key)!);
-      await appendBook(out, font, { cover: coverFor(isometrics), chunks: all, skipped, now }, budget);
+      await appendBook(out, font, { cover: coverFor(isometrics), chunks: all, skipped, now, rotatePrint: request.rotatePrint !== false }, budget);
     } else {
       for (const iso of isometrics) {
         const skipped: SkippedFile[] = [], chunks = await collectChunks(environment(iso), selected, iso, budget, skipped);
-        await appendBook(out, font, { cover: coverFor([iso]), chunks, skipped, now }, budget);
+        await appendBook(out, font, { cover: coverFor([iso]), chunks, skipped, now, rotatePrint: request.rotatePrint !== false }, budget);
       }
     }
     if (!out.getPageCount()) throw new AppError(422, 'None of the chosen parts could be included in the book.');
     const bytes = await out.save();
-    const first = isometrics[0], project = (environment(first).rows.projects || []).find(row => row.id === first.projectId);
-    const fileName = `${now.toISOString().slice(0, 10)}-${safe(project?.internnumber, 'project')}-ISO-Book-${isometrics.length === 1 ? safe(first.isoNo, 'iso') : `${isometrics.length}-isometrics`}.pdf`;
-    await stream(res, bytes, fileName, out.getPageCount());
+    const isoName = String(isometrics[0].isoNo || 'iso').replace(/[^A-Za-z0-9._ -]+/g, '-').trim();
+    const fileName = `ISO Book ${isometrics.length === 1 ? isoName : isometrics.length + ' isometrics'}.pdf`;
+    await stream(res, bytes, fileName, out.getPageCount(), inline);
+  };
+  app.post('/api/iso-book', (req,res) => generate(req,res,req.body,false));
+  // Native PDF viewers use the HTTP filename when the user clicks Save.
+  app.get('/api/iso-book/preview.pdf', (req,res) => {
+    const parts = typeof req.query.parts === 'string' ? [req.query.parts] : req.query.parts;
+    return generate(req,res,{isoIds:[req.query.isoId],parts,rotatePrint:req.query.rotatePrint !== '0'},true);
   });
 }
 
 /** Writes the PDF in chunks, waiting for the socket whenever it is full. */
-async function stream(res: Response, bytes: Uint8Array, fileName: string, pages: number) {
+async function stream(res: Response, bytes: Uint8Array, fileName: string, pages: number, inline: boolean) {
   res.status(200);
   res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'application/pdf');
-  res.setHeader('Content-Disposition', `attachment; filename="${fileName.replace(/[^A-Za-z0-9._-]/g, '-')}"`);
+  res.setHeader('Content-Disposition', `${inline ? 'inline' : 'attachment'}; filename="${fileName}"`);
   res.setHeader('Content-Length', String(bytes.length)); res.setHeader('X-Iso-Book-Pages', String(pages));
   for (let offset = 0; offset < bytes.length; offset += CHUNK) {
     if (!res.write(Buffer.from(bytes.subarray(offset, offset + CHUNK)))) await once(res, 'drain');

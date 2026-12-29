@@ -21,6 +21,7 @@ async function bookBlob(body: unknown): Promise<{ blob: Blob; pages: number }> {
 export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping = 'by-isometric', onClose }: { isos: Row[]; choose?: boolean; /** How several isometrics are combined when the dialog opens ("Generate grouped Iso book" opens it on by-part). */ grouping?: BookGrouping; onClose: () => void }) {
   const id = useId();
   const [picked, setPicked] = useState<string[]>(choose ? [] : isos.map(iso => iso.id));
+  const [rotatePrint,setRotatePrint] = useState(true);
   const [reload, setReload] = useState(0);
   const [partsResult, setPartsResult] = useState<{
     requestKey: string; listing: BookPartsResponse | null; error?: string;
@@ -59,9 +60,22 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
     event.preventDefault(); if (busy || loading || !ordered.length || !picked.length) return;
     setBusy(true); setError(''); setDone('');
     try {
+      if (picked.length === 1) {
+        const query = new URLSearchParams({isoId:picked[0], rotatePrint:rotatePrint ? '1' : '0'});
+        const pilot = currentPilot();
+        if (pilot) query.set('pilot',pilot);
+        ordered.forEach(part => query.append('parts',part));
+        const tab = window.open('', '_blank');
+        if (!tab) throw new Error('Allow pop-ups to preview the ISO Book.');
+        tab.opener = null;
+        tab.document.body.textContent = 'Preparing PDF…';
+        tab.location.replace('/api/iso-book/preview.pdf?' + query.toString());
+        setDone('Preparing the ISO Book in a new tab.');
+        return;
+      }
       let pages = 0;
       await previewPdf(async () => {
-        const result = await bookBlob({ isoIds: picked, parts: ordered, grouping });
+        const result = await bookBlob({ isoIds: picked, parts: ordered, grouping, rotatePrint });
         pages = result.pages;
         return result.blob;
       });
@@ -98,6 +112,9 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
               <ul>{unavailable.map(part => <li key={part.key}><strong>{part.label}</strong>{part.reason && <small>{part.reason}</small>}</li>)}</ul>
             </details>}
           </fieldset>}
+        {listing && ordered.some(part => ['isometric','lisl','lisl:lisl-gu'].includes(part)) && <label className="iso-book-print">
+          <input type="checkbox" checked={rotatePrint} onChange={e => setRotatePrint(e.target.checked)}/> Rotate drawing and LISL Report 180° for printing
+        </label>}
         {listing && <small className="iso-book-limits">A book may hold at most {listing.limits.pages} pages and {Math.round(listing.limits.inputBytes / 1024 / 1024)} MB of uploaded files. Uploaded PDFs and PNG / JPEG images are included; other file types are listed on the last page.</small>}
       </div>
       <div className="modal-footer"><button type="button" className="btn" onClick={onClose}>Close</button><button type="submit" className="btn primary" disabled={busy || loading || !ordered.length || !picked.length}>{busy ? <><Loader2 size={15} className="spin"/>Creating the book…</> : 'Create ISO Book'}</button></div>
