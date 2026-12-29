@@ -179,6 +179,18 @@ a.pilot-tile:hover { border-color: var(--border-strong); border-top-color: var(-
 .core-fan-item:focus-visible { outline: 2px solid var(--primary, #2563eb); outline-offset: 2px; }
 @keyframes core-fan-in { from { opacity: 0; transform: translate(calc(var(--dx) - 28px), calc(var(--dy) - 50%)) scale(.94); } to { opacity: 1; transform: translate(var(--dx), calc(var(--dy) - 50%)); } }
 @keyframes core-fan-dim { from { opacity: 0; } to { opacity: 1; } }
+@media (min-width: 761px) {
+  .core-fan-layer[data-side="left"] .core-fan > * {
+    left: auto;
+    right: 0;
+    transform: translate(calc(0px - var(--dx)), calc(var(--dy) - 50%));
+    @media (prefers-reduced-motion: no-preference) { animation-name: core-fan-left-in; }
+  }
+  @keyframes core-fan-left-in {
+    from { opacity: 0; transform: translate(calc(28px - var(--dx)), calc(var(--dy) - 50%)) scale(.94); }
+    to { opacity: 1; transform: translate(calc(0px - var(--dx)), calc(var(--dy) - 50%)); }
+  }
+}
 /* A phone: no arc, a plain list of the same pills under the button. */
 @media (max-width: 760px) {
   .core-fan { left: 16px; right: 16px; top: var(--fan-bottom); width: auto; height: auto; display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - var(--fan-bottom) - 12px); overflow: auto; }

@@ -303,7 +303,7 @@ export function CoreSwitch({ current, allowed, onOpen, isometric = false }: { cu
     // A sidebar drawn over the page (the phone drawer) is not beside it: there the backdrop covers the whole window.
     const position = fanPlace(box, sidebar && sidebar.right < window.innerWidth - 200 ? sidebar.right : undefined, items.length + 1, window.innerHeight);
     if (isometric) {
-      position.left = Math.max(16, Math.min(box.left, window.innerWidth - 320));
+      position.left = Math.max(16 + 270 + FAN_BULGE, box.left - FAN_SIDEBAR_GAP);
       position.bottom = Math.min(position.bottom, Math.round(window.innerHeight / 3));
     }
     setPlace(position);
@@ -328,7 +328,7 @@ export function CoreSwitch({ current, allowed, onOpen, isometric = false }: { cu
   }, [open, close]);
   return <>
     <button ref={button} type="button" className={isometric ? 'btn iso-core-switch' : 'pilot-badge-switch'} aria-haspopup="menu" aria-expanded={open} aria-label="Switch Core" title="Switch Core" onClick={toggle}><LayoutGrid size={14}/><span>{isometric ? `Switch Core · ${PILOT_MAP[current].title}` : 'Switch'}</span></button>
-    {open && createPortal(<div className="core-fan-layer" style={{ '--fan-shade': `${place.shade}px` } as React.CSSProperties}><div className="core-fan-backdrop" onClick={() => close()} aria-hidden="true"/>
+    {open && createPortal(<div className="core-fan-layer" data-side={isometric ? 'left' : 'right'} style={{ '--fan-shade': `${place.shade}px` } as React.CSSProperties}><div className="core-fan-backdrop" onClick={() => close()} aria-hidden="true"/>
       <CoreFanMenu items={items} menuRef={menu} onOpen={key => { close(false); onOpen(key); }} style={{ '--fan-left': `${place.left}px`, '--fan-top': `${place.top}px`, '--fan-bottom': `${place.bottom}px` } as React.CSSProperties}/></div>, document.body)}
   </>;
 }
