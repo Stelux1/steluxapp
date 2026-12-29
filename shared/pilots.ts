@@ -97,7 +97,7 @@ export const PILOTS: Pilot[] = [
     grouped('Projects data', 'projects',
       section('Project Execution', r('Sub-projects', 'projects'), p('Isometric execution', '/materials/iso-execution', { resources: ['iso_materials', 'stock', 'reservations'] }), r('Pick List archive', 'picklists')),
       section('Drawings', ISO_OVERVIEW)),
-    { title: 'Cut List', icon: 'calculations', items: [CUT_LIST_STANDARDS, CUT_LIST_DATA], sections: [section('Standards', CUT_LIST_STANDARDS)] },
+    { title: 'Cut List', icon: 'calculations', items: [CUT_LIST_STANDARDS, CUT_LIST_DATA], sections: [section('Standards', CUT_LIST_STANDARDS, CUT_LIST_DATA)] },
     grouped('Logistic', 'logistics',
       section('Services & Requests', r('Service companies', 'service_companies'), p('Service request', '/materials/service-spools', { resources: ['spools', 'service_requests'] }), p('Service req. - Materials', '/materials/service-materials', { resources: ['iso_materials', 'service_requests'] }), r('Request archive', 'service_requests')),
       section('Laydown', r('Laydown areas', 'laydowns'), r('Laydown materials', 'material_laydowns'))),

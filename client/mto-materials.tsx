@@ -63,7 +63,12 @@ export function MaterialDatabase() {
         <tbody>{shown.map(row => <tr key={row.id} className={selected.includes(row.id) ? 'selected' : undefined}>
           <td className="select-cell"><input type="checkbox" disabled={!row._version} aria-label={`Select ${row.materialNo}`} checked={selected.includes(row.id)} onChange={event => setSelected(old => event.target.checked ? [...old, row.id] : old.filter(id => id !== row.id))}/></td>
           {columns.map(column => <td key={column.name}>{column.name === 'materialNo' ? <strong>{text(row.materialNo)}</strong> : text(row[column.name]) || '—'}</td>)}
-          <td className="actions-cell">{!row._version ? <span title={[row.part,row.type].filter(Boolean).join(' · ')}>Standard</span> : <>{canRecord('materials', 'edit', row) && <button className="icon-btn" aria-label={`Edit material ${row.materialNo}`} onClick={() => setEditor(row)}><Pencil size={16}/></button>}{canRecord('materials', 'delete', row) && <button className="icon-btn" aria-label={`Delete material ${row.materialNo}`} onClick={() => setDeleting(row)}><Trash2 size={16}/></button>}</>}</td>
+          <td className="actions-cell">{!row._version ? <><span title={[row.part,row.type].filter(Boolean).join(' · ')}>Standard</span>
+            {canEdit && canAdd && <button className="icon-btn" aria-label={`Edit material ${row.materialNo}`} title="Edit standard material" onClick={() => setEditor({
+              ...row, uomId: uomByName(activeRows(rows,'uoms'), text(row.uom))?.id ?? '',
+              partId: activeRows(rows,'material_parts').find(part => part.name === row.part)?.id ?? '',
+              typeId: activeRows(rows,'material_types').find(type => type.name === row.type)?.id ?? '',
+            })}><Pencil size={16}/></button>}</> : <>{canRecord('materials', 'edit', row) && <button className="icon-btn" aria-label={`Edit material ${row.materialNo}`} onClick={() => setEditor(row)}><Pencil size={16}/></button>}{canRecord('materials', 'delete', row) && <button className="icon-btn" aria-label={`Delete material ${row.materialNo}`} onClick={() => setDeleting(row)}><Trash2 size={16}/></button>}</>}</td>
         </tr>)}</tbody>
       </table></TableScroll>
       {!filtered.length && <EmptyState title={all.length ? 'No material matches your searches' : 'No materials yet'} description={all.length ? 'Change or clear the searches under the column headings.' : 'Add the first material or import them from Excel. They can then be added to isometrics.'}/>}
@@ -109,6 +114,7 @@ function HomeLocation({ records, changes, onChange }: { records: Row[]; changes:
 function MaterialForm({ record, onClose, onShow }: { record?: Row; onClose: () => void; onShow: (materialNo: string) => void }) {
   const { rows, siteId, refresh, notify } = useWorkspace();
   const def = RESOURCE_MAP.materials, options = useMaterialOptions();
+  const template = record && !record._version;
   const fields = materialFormFields(def.fields, record ? 'edit' : 'add');
   const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries(fields.map(field => [field.name, record ? record[field.name] ?? '' : field.name === 'uomId' ? uomByName(activeRows(rows, 'uoms'), DEFAULT_UOM)?.id ?? '' : field.name in options ? options[field.name][0]?.value ?? '' : field.default ?? ''])));
   const [sites, setSites] = useState<Record<string, boolean>>({});
@@ -117,11 +123,11 @@ function MaterialForm({ record, onClose, onShow }: { record?: Row; onClose: () =
     event.preventDefault(); setError(''); setProblems({});
     const missing = Object.fromEntries(fields.filter(field => field.required && text(values[field.name]) === '').map(field => [field.name, `${field.label} is required.`]));
     if (Object.keys(missing).length) { setError('Please check the highlighted fields.'); setProblems(missing); return; }
-    if (!record && !siteId) { setError('Choose a main project first.'); return; }
-    const payload = record ? Object.fromEntries(Object.entries(values).filter(([name, value]) => JSON.stringify(value ?? '') !== JSON.stringify(record[name] ?? ''))) : { ...values, enabledOnSite: true, enabledSiteId: siteId };
+    if ((!record || template) && !siteId) { setError('Choose a main project first.'); return; }
+    const payload = record && !template ? Object.fromEntries(Object.entries(values).filter(([name, value]) => JSON.stringify(value ?? '') !== JSON.stringify(record[name] ?? ''))) : { ...values, enabledOnSite: true, enabledSiteId: siteId };
     setBusy(true);
     try {
-      if (!record) {
+      if (!record || template) {
         const result = await api<{ record: Row; linked?: boolean }>('/records/materials', { method: 'POST', body: JSON.stringify(payload) });
         await refresh(); notify(result.linked ? LINKED_TO_SITE(text(result.record.materialNo)) : 'Material created.'); onClose(); return;
       }
@@ -136,7 +142,8 @@ function MaterialForm({ record, onClose, onShow }: { record?: Row; onClose: () =
     } finally { setBusy(false); }
   }
   return <Form title={record ? 'Edit material' : 'Add material'} subtitle={record ? text(record.materialNo) : def.description} onClose={onClose} onSubmit={event => void submit(event)} busy={busy} error={error} fields={problems} submit={record ? 'Update' : 'Add'}>
-    {record && <HomeLocation records={[record]} changes={sites} onChange={setSites}/>}
+    {template && <small className="full-width">Saving adds this material to the current main project. The standard catalog stays unchanged.</small>}
+    {record && !template && <HomeLocation records={[record]} changes={sites} onChange={setSites}/>}
     {fields.map(field => field.name in options
       ? <Choice key={field.name} label={field.label} value={text(values[field.name])} onChange={value => setValues(old => ({ ...old, [field.name]: value }))} options={options[field.name]} required={field.required} error={problems[field.name]}/>
       : <div key={field.name} className={field.name === 'description' ? 'full-width' : undefined}><FieldInput field={field} value={values[field.name]} onChange={value => setValues(old => ({ ...old, [field.name]: value }))} error={problems[field.name]}/></div>)}
@@ -379,7 +386,7 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   const types = useMemo(() => new Map(activeRows(rows, 'material_types').map(row => [row.id, text(row.name)])), [rows]);
   const catalog = useMemo(() => materials.map(row => {
     const type = types.get(text(row.typeId)) || text(row.type);
-    return { value: row.id, type, label: [row.materialNo, row.articleNo, row.description, type, row.uom, unitOf(row.uom) !== text(row.uom).toLowerCase() ? unitOf(row.uom) : null].filter(Boolean).join(' — ') };
+    return { value: row.id, type, label: [row.materialNo, row.articleNo, row.description].filter(Boolean).join(' — ') };
   }),[materials,types]);
   const catalogGrade = types.get(text(selected?.typeId)) || text(selected?.type);
   const typeOptions = [...new Set([...types.values(), ...catalog.map(item => item.type)].filter(Boolean))].sort(byText);

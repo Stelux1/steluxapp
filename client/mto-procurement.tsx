@@ -73,7 +73,7 @@ export function OrderMaterials() {
   if (!allowed) return <NoAccess title="Order materials"/>;
   const exportRows = (checked.length ? checked : planning);
   const projects = activeRows(rows, 'projects').map(project => ({ value: project.id, label: label('projects', project.id) }));
-  const isometrics = projectId ? activeRows(rows, 'isometrics').filter(iso => iso.projectId === projectId).map(iso => ({ value: iso.id, label: String(iso.isoNo ?? '') })) : [];
+  const isometrics = projectId ? activeRows(rows, 'isometrics').filter(iso => iso.projectId === projectId).map(iso => ({ value: iso.id, label: String(iso.isoNo ?? '') })).sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' })) : [];
   // One click: the order is created for the checked rows and its PDF opens in a new tab (opened before the request so it is not blocked).
   async function orderChecked() {
     setError(''); setCreated(null); setBusy(true);
@@ -139,7 +139,7 @@ export function RequestForQuotation() {
   const requirementIds = checked.flatMap(group => group.requirementIds);
   if (!allowed) return <NoAccess title="Request for Quotation"/>;
   const projects = activeRows(rows, 'projects').map(project => ({ value: project.id, label: label('projects', project.id) }));
-  const isometrics = projectId ? activeRows(rows, 'isometrics').filter(iso => iso.projectId === projectId).map(iso => ({ value: iso.id, label: String(iso.isoNo ?? '') })) : [];
+  const isometrics = projectId ? activeRows(rows, 'isometrics').filter(iso => iso.projectId === projectId).map(iso => ({ value: iso.id, label: String(iso.isoNo ?? '') })).sort((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true, sensitivity: 'base' })) : [];
   return <div className="page mto-procurement-page"><Heading title="Request for Quotation" description="Ask suppliers for prices, availability and delivery times before the purchase order. Check the rows and request a quotation: the document opens in a new tab. Nothing is ordered, so the materials stay available for Order materials.">
     {canRun('request-for-quotation') && view === 'request' && <button className="btn primary" disabled={!requirementIds.length} onClick={() => setDialog(true)}><FileText size={16}/>Request for Quotation{checked.length ? ` (${checked.length})` : ''}</button>}
   </Heading>

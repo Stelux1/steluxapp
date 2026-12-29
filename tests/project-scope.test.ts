@@ -40,3 +40,23 @@ test('LISL and WDI exports match main-project scope and NDT requirement filters'
   }
   assert.equal(buildReport('lisl', rows, { siteId: 'missing-project' }).rows.length, 0);
 });
+
+test('purchasing follows the selected main project, including merged orders and their receipts', () => {
+  const rows = {
+    sites:[{id:'a'}, {id:'b'}], projects:[{id:'p',siteId:'a'}, {id:'q',siteId:'b'}],
+    isometrics:[{id:'i',projectId:'p'}, {id:'j',projectId:'q'}],
+    iso_materials:[{id:'r',isoId:'i'}, {id:'s',isoId:'j'}],
+    orders:[{id:'merged'}, {id:'demo-order',projectId:'q'}, {id:'local',projectId:'p'}],
+    order_lines:[{id:'one',orderId:'merged',requirementIds:'r'}, {id:'two',orderId:'merged',requirementId:'s'},
+      {id:'demo-line',orderId:'demo-order'}, {id:'three',orderId:'local'}],
+    receipts:[{id:'here',lineId:'one'}, {id:'elsewhere',lineId:'two'}],
+    rfqs:[{id:'x',siteId:'a'},{id:'y',siteId:'b'}],rfq_lines:[{id:'z',rfqId:'y'}]
+  } as unknown as Parameters<typeof projectScope>[0];
+  const a = projectScope(rows,'a');
+  assert.deepEqual(a.orders.map(r=>r.id), ['merged','local']);
+  assert.deepEqual(a.order_lines.map(r=>r.id), ['one','three']);
+  assert.deepEqual(a.receipts.map(r=>r.id), ['here']);
+  assert.deepEqual(a.rfqs.map(r=>r.id), ['x']);
+  assert.equal(a.rfq_lines.length,0);
+  assert.deepEqual(projectScope(rows,'b').order_lines.map(r=>r.id), ['two','demo-line']);
+});

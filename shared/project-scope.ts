@@ -51,6 +51,29 @@ export function pilotScope(rows: Record<string, Row[]>, pilot?: string): Record<
 export function projectScope(rows: Record<string, Row[]>, siteId: string): Record<string, Row[]> {
   if (!siteId) return rows;
   const scoped = narrowToProjects(rows, (rows.projects || []).filter(row => row.siteId === siteId), (rows.sites || []).filter(row => row.id === siteId));
+  // Scope purchases by their source lines first. Merged orders can span projects
+  // and have no projectId of their own. Never pull in unrelated sibling lines.
+  const projects = new Set(scoped.projects.map(row => row.id));
+  const isos = new Set(scoped.isometrics.map(row => row.id));
+  const requirements = new Set(scoped.iso_materials.map(row => row.id));
+  const own = (row: Row) => row.projectId ? projects.has(String(row.projectId)) : row.siteId === siteId;
+  const orders = new Map((rows.orders || []).map(row => [row.id, row]));
+  scoped.order_lines = (rows.order_lines || []).filter(line => {
+    const order = orders.get(String(line.orderId));
+    if (!order || (order.siteId && order.siteId !== siteId)) return false;
+    if (line.isoId) return isos.has(String(line.isoId));
+    const ids = String(line.requirementIds || line.requirementId || '').split(',').map(id => id.trim()).filter(Boolean);
+    return ids.length ? ids.some(id => requirements.has(id)) : own(order);
+  });
+  const orderIds = new Set(scoped.order_lines.map(line => String(line.orderId)));
+  const lineIds = new Set(scoped.order_lines.map(line => line.id));
+  scoped.orders = [...orders.values()].filter(order => orderIds.has(order.id) || own(order));
+  scoped.receipts = (rows.receipts || []).filter(receipt => receipt.lineId ? lineIds.has(String(receipt.lineId)) : orderIds.has(String(receipt.orderId)));
+  scoped.rfqs = (rows.rfqs || []).filter(own);
+  const requests = new Set(scoped.rfqs.map(row => row.id));
+  scoped.rfq_lines = (rows.rfq_lines || []).filter(line => requests.has(String(line.rfqId)));
+  const purchases = new Map(['orders','order_lines','receipts','rfqs','rfq_lines'].map(key => [key, new Set(scoped[key].map(row => row.id))]));
+  scoped.attachments = scoped.attachments.filter(file => purchases.get(String(file.entityType))?.has(String(file.entityId)) ?? true);
   // Certificates, welding wires, ITPs, WPS methods and PQRs belong to one main project (older ones follow their links, shared/welder-data.ts `ownerSites`).
   for (const key of Object.keys(SITE_OWNED)) if (rows[key]) { const lists = ownerRows(key, name => rows[name]); scoped[key] = rows[key].filter(row => inOwnerSite(key, row, siteId, lists)); }
   const kept = Object.fromEntries(Object.keys(SITE_OWNED).map(key => [key, new Set((scoped[key] || []).map(row => row.id))]));
