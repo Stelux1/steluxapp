@@ -76,11 +76,17 @@ function useWeldData(iso: Row) {
     const project = rows.projects?.find(row => row.id === iso.projectId);
     const site = rows.sites?.find(row => row.id === project?.siteId) ?? allRows.sites?.find(row => row.id === project?.siteId);
     const byId = (key: string) => new Map((rows[key] || []).map(row => [row.id, row]));
-    const certificates = rows.certifications || [];
+    const certificates = rows.certifications || [], materials = byId('materials');
     const offered = (project && projectCertificates(site) ? certificatesForProject(certificates, project.id, { links: rows.certificate_projects || [] }) : activeRows(rows, 'certifications'))
-      .filter(cert => !/^certificate-[123]$/.test(cert.id) || !project?.siteId || cert.siteId === project.siteId ||
-        rows.certificate_projects?.some(link => !link._archived && link.certificateId === cert.id && link.projectId === project.id));
-    const lookups = { diameters: byId('diameters'), materialTypes: byId('material_types'), materialParts: byId('material_parts'), materials: byId('materials') };
+      .filter(cert => {
+        const material = materials.get(str(cert.materialId));
+        const sample = cert.id.startsWith('demo-') || /^certificate-[123]$/.test(cert.id) ||
+          /^DEMO-/i.test(str(material?.materialNo));
+        if (!sample || !project || str(project.siteId).startsWith('demo-')) return true;
+        if (['site-north','site-river'].includes(str(project.siteId)) && cert.siteId === project.siteId) return true;
+        return rows.certificate_projects?.some(link => !link._archived && link.certificateId === cert.id && link.projectId === project.id);
+      });
+    const lookups = { diameters: byId('diameters'), materialTypes: byId('material_types'), materialParts: byId('material_parts'), materials };
     const catalog = activeRows(rows,'diameters');
     for (const row of standardDiameters(catalog,enabledOptions('diameters',catalog,site?.id,rows),site)) lookups.diameters.set(row.id,row);
     return {

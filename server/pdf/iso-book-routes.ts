@@ -195,7 +195,7 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
       const states = isometrics.map(iso => partState(plan, environment(iso), iso));
       if (!states.some(state => state.available)) throw new AppError(422, `${plan.label}: ${states[0]?.reason || 'This part is not available.'}`, { parts: plan.label });
     }
-    const budget = new Budget(), { out, font } = await createBook(isometrics.length === 1 ? `ISO Book ${String(isometrics[0].isoNo)}` : 'ISO Book');
+    const budget = new Budget(), { out, font } = await createBook(standalone ? selected[0].label + ' ' + String(isometrics[0].isoNo) : isometrics.length === 1 ? `ISO Book ${String(isometrics[0].isoNo)}` : 'ISO Book');
     const brand = companyForDocuments(store, documents);
     const coverFor = (items: Row[]) => {
       const rows = environment(items[0]).rows;
