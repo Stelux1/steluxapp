@@ -15,8 +15,6 @@ export interface LislPdfInput {
 }
 const MM = 72 / 25.4;
 export const LISL_BLANK_PAGE: PageSetup = { size: 'A4', orientation: 'landscape', margins: { left: 22, right: 22 } };
-/** Rows of the blank template: enough to fill a page above the acceptance boxes. */
-export const BLANK_ROWS = 10;
 
 /** Acceptance box: a title and three lines (company, Client, NoBo), each with a signature line and "Date:". */
 function acceptanceBox(title: string, labels: string[], signature: EmbeddedImage | null, signatureName: string | null): Block {
@@ -79,7 +77,7 @@ export async function lislPdf(input: LislPdfInput) {
       const header = await lislReportHeader(pdf, title, model, company);
       const blankHeaders = ['Weld no.', 'Type', 'Welder', 'Charge number 1', 'Diameter 1', 'Charge number 2', 'Diameter 2', 'Weld process', 'WPS number'];
       const columnSet = variant === 'blank' ? blankHeaders.map((header,i) => ({header,width:[8,10,10,15,10,15,10,13,13][i]})) : lislColumns(a3);
-      const rows: Cell[][] = variant === 'blank' ? Array.from({ length: BLANK_ROWS }, () => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, lislColumns(a3), options.weldRecord));
+      const rows: Cell[][] = variant === 'blank' ? model.entries.map(() => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, lislColumns(a3), options.weldRecord));
       const table: TableSpec = { columns: columnSet.map(column => ({ header: column.header, width: column.width })), rows, size: variant === 'blank' ? 8 : a3 ? 6.5 : 6, headerSize: variant === 'blank' ? 8 : a3 ? 6.5 : 6, fit: 'truncate', minLines: 2, padding: 2.5 };
       if (variant === 'blank') return { header, table };
       const labels = lislAcceptanceLabels(model, company?.company.name), company_ = labels[0];

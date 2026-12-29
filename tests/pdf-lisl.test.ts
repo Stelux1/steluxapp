@@ -9,7 +9,8 @@ import { seed } from '../server/seed.ts';
 import { createApp } from '../server/http.ts';
 import { passwordHash } from '../server/auth.ts';
 import { HOSTED_RELEASE_PROFILE, type ReleaseProfile } from '../shared/release.ts';
-import { lislModel, lislNdtCells } from '../shared/pdf-lisl.ts';
+import { lislPdf } from '../server/pdf/lisl.ts';
+import { DEFAULT_LISL_OPTIONS, lislModel, lislNdtCells } from '../shared/pdf-lisl.ts';
 import { companyFromRow } from '../shared/pdf-company.ts';
 import type { Row } from '../shared/types.ts';
 import { readPdf } from './pdf-helpers.ts';
@@ -114,6 +115,21 @@ test('LISL Report (A3) is landscape with attest number and NDT PRE columns; the 
   for (const label of ['Blank LISL', 'Iso number', 'Weld no.', 'Type', 'Welder', 'Charge number 1', 'Diameter 1', 'Charge number 2', 'Diameter 2', 'Weld process', 'WPS number']) assert.ok(page.text.includes(label), label);
   assert.ok(!page.text.includes('Acceptance'));
   for (const weld of f.store.list('welds').filter(row => row.isoId === 'iso-1')) assert.ok(!page.text.includes(String(weld.weldNo)), 'no weld rows on the blank template');
+});
+
+test('Blank LISL prints one empty row per active weld of this ISO, including across page breaks', async () => {
+  for (const count of [0, 3, 10, 41]) {
+    const welds = Array.from({length: count}, (_, i) => ({id: 'w'+i, isoId:'i', weldNo:'W'+i, _updatedAt:'', _createdAt:'2026-01-01T00:00:00Z'}));
+    const model = lislModel({isometrics:[{id:'i', isoNo:'ISO-1'}], welds:[
+      ...welds, {id:'archived', isoId:'i', _archived:true}, {id:'other', isoId:'j'},
+    ]} as unknown as Record<string, Row[]>, 'i')!;
+    const {layout, bytes} = await lislPdf({model, options:DEFAULT_LISL_OPTIONS, variant:'blank', company:null, signature:null, generatedAt:new Date()});
+    const rows = layout.pages.flatMap(page => page.rows);
+    assert.equal(rows.length, count);
+    assert.ok(rows.every(row => !row.texts));
+    if (count === 41) assert.ok(layout.pages.length > 1);
+    for (const page of (await readPdf(bytes)).pages) assert.ok(page.text.includes('WPS number'));
+  }
 });
 
 test('a long weld list continues on further pages with the header blocks and the table header repeated', async t => {
