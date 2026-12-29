@@ -166,6 +166,23 @@ test('Weld Label: one label per weld with weld number, ISO number, spool, main p
   assert.equal((await f.book(f.admin, { isoIds: [empty.id], parts: ['weld-labels'] })).status, 422);
 });
 
+test('book certificate index only includes certificates used on this isometric, including an empty sheet', async t => {
+  const f = await fixture(t);
+  const iso = f.store.get('isometrics', 'iso-1');
+  const empty = f.store.create('isometrics', { isoNo: 'INDEX-EMPTY', projectId: iso.projectId }, SYSTEM);
+  const index = async (id: string) => {
+    const response = await f.book(f.admin, { isoIds: [id], parts: ['certificate-index'] });
+    assert.equal(response.status, 200);
+    return (await texts(response)).pages.at(-1)!.text.join(' ');
+  };
+  const blank = await index(empty.id);
+  assert.match(blank, /Certification index/);
+  assert.doesNotMatch(blank, /H-1042|ATT-26-1184|H-1043/);
+  const used = await index(iso.id);
+  assert.match(used, /H-1042/);
+  assert.doesNotMatch(used, /H-2210/);
+});
+
 test('the merged book: cover with selected contents; parts in order; footer numbering; unreadable files are listed', async t => {
   const f = await fixture(t);
   const iso = f.store.get('isometrics', 'iso-1');
@@ -199,6 +216,9 @@ test('the merged book: cover with selected contents; parts in order; footer numb
   assert.ok(pages[1].text.includes('ITPDOC-1'));
   // Order of the uploaded parts: ITP documents (current revision, then the custom "ITP" attachment is "before"), isometric, ... after-isometric attachment.
   const at = (marker: string) => { const index = pageOf(pages, marker); assert.ok(index > 0, `${marker} is in the book`); return index; };
+  for (const marker of ['DRAWING-1','DRAWING-2']) {
+    assert.ok(pages[at(marker)].text.some(line => line.includes('ISO ' + iso.isoNo)), 'each drawing has an ISO header');
+  }
   assert.ok(at('FRONT-1') < at('DRAWING-1'), 'custom attachment "before" the isometric');
   assert.equal(at('DRAWING-2'), at('DRAWING-1') + 1, 'uploaded PDFs are appended page by page');
   assert.ok(at('DRAWING-2') < at('SIGNED-1'), 'custom attachment "after" the isometric');

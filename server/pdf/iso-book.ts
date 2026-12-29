@@ -1,5 +1,5 @@
 import { documentLogoHeight } from '../../shared/pdf-company.ts';
-import { EncryptedPDFError, PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
+import { degrees, type PDFPage, EncryptedPDFError, PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { box, columns, GREY_FILL, GREY_LINE, labelValueGrid, spacer, stack, textBlock, type Block, type Cell, type TableSpec } from './engine.ts';
 import { renderDocument } from './document.ts';
 import { pdfText, truncateText } from './text.ts';
@@ -239,6 +239,30 @@ export interface BookInput { cover: CoverModel | null; chunks: Chunk[]; skipped:
  * Appends one book to `out`: cover with the table of contents, the chunks in the order given, the "not included" page.
  * Page numbers of the table of contents are relative to the book's own first page.
  */
+/** Fit the copied page inside the print area, accounting for the viewer's page rotation. */
+export function bindAttachment(page: PDFPage, header: boolean) {
+  const {x,y,width:w,height:h} = page.getCropBox();
+  const angle = ((page.getRotation().angle % 360) + 360) % 360;
+  const swap = angle === 90 || angle === 270;
+  const width = swap ? h : w, height = swap ? w : h;
+  const left = Math.min(20 * 72 / 25.4, width * .25), edge = Math.min(14,width*.05,height*.05);
+  const top = header ? Math.min(42,height*.24) : edge;
+  const scale = Math.min((width-left-edge)/width,(height-top-edge)/height);
+  const dx = left + (width-left-edge-width*scale)/2;
+  const dy = edge + (height-top-edge-height*scale)/2;
+  const point = (u:number,v:number) => {
+    if (angle === 90) return { x:x+w-v, y:y+u };
+    if (angle === 180) return { x:x+w-u, y:y+h-v };
+    if (angle === 270) return { x:x+v, y:y+h-u };
+    return {x:x+u,y:y+v};
+  };
+  const origin = point(dx,dy), zero = point(0,0);
+  page.scaleContent(scale,scale);
+  page.translateContent(origin.x-scale*zero.x, origin.y-scale*zero.y);
+  page.resetPosition();
+  return {point,width,height,left,edge,angle};
+}
+
 export async function appendBook(out: PDFDocument, font: PDFFont, input: BookInput, budget: Budget): Promise<void> {
   const { cover, chunks, skipped, now } = input, single = !cover || cover.single;
   const notIncluded = skipped.length ? await loadGenerated('Files not included', (await renderSkipped(skipped, now, single)).bytes) : null;
@@ -266,11 +290,29 @@ export async function appendBook(out: PDFDocument, font: PDFFont, input: BookInp
   if (notIncluded) budget.addPages(notIncluded.pages);
   const units: Unit[] = [...(coverDocument ? [coverDocument] : []), ...chunks.flatMap(chunk => chunk.units), ...(notIncluded ? [notIncluded] : [])];
   const total = units.reduce((sum, unit) => sum + unit.pages, 0);
+  const drawings = new Map(chunks.filter(chunk => chunk.key === 'isometric').flatMap(chunk => chunk.units.map(unit => [unit,chunk.isoNo] as const)));
+  const bold = await out.embedFont(StandardFonts.HelveticaBold);
+  const logo = cover?.brand?.logo;
+  const image = logo ? await (isPng(logo) ? out.embedPng(logo) : out.embedJpg(logo)).catch(() => null) : null;
   let number = 0;
   for (const unit of units) {
     const pages = await out.copyPages(unit.doc, unit.doc.getPageIndices());
     for (const copy of pages) {
       const page = out.addPage(copy); number++;
+      if (!unit.generated) {
+        const isoNo = drawings.get(unit);
+        const {point,width,height,left,edge,angle} = bindAttachment(page, Boolean(isoNo));
+        if (isoNo) {
+          const rotate = degrees(angle);
+          const dims = image?.scaleToFit(Math.min(width*.18,75), documentLogoHeight(cover?.brand?.company.logoHeightMm)*72/25.4);
+          const maxWidth = width-left-edge-(dims?.width || 0)-10;
+          const title = pdfText(['ISO',isoNo,cover?.project?.description,'- Isometric'].filter(Boolean).join(' ')).replace(/\s+/g,' ');
+          const size = Math.min(15, Math.max(7, maxWidth / bold.widthOfTextAtSize(title,1)));
+          page.drawText(truncateText(title,t => bold.widthOfTextAtSize(t,size),maxWidth),{...point(left,height-26),size,font:bold,rotate});
+          if (image && dims) page.drawImage(image,{...point(width-edge-dims.width,height-19-dims.height/2),...dims,rotate});
+          page.drawLine({start:point(left,height-36),end:point(width-edge,height-36),thickness:.6,color:rgb(.5,.5,.5)});
+        }
+      }
       if (unit.generated && unit !== coverDocument) {
         // Centre of the footer line of the generated documents (their own "n/N" stays at the right).
         const label = `ISO book page ${number}/${total}`;

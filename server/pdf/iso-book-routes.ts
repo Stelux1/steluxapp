@@ -10,7 +10,7 @@ import type { releaseAccess } from '../release-access.ts';
 import { canDocument, PDF_DOCUMENTS } from './documents.ts';
 import { companyForDocuments } from './company.ts';
 import { itpCardRows } from '../../shared/iso-itps-card.ts';
-import { bookDrawing, bookPlans, partState, type Rows } from './iso-book-parts.ts';
+import { isoCertificates, bookDrawing, bookPlans, partState, type Rows } from './iso-book-parts.ts';
 import { appendBook, Budget, collectChunks, createBook, type BookEnvironment, type Chunk, type SkippedFile } from './iso-book.ts';
 import { RESOURCES } from '../../shared/resources.ts';
 import { canResource, REPORT_RESOURCES } from '../../shared/permissions.ts';
@@ -137,7 +137,10 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
         return inScope(account, () => {
           if (definition.scope === 'project') {
             if (!project) throw new AppError(404, 'This project could not be found.');
-            return definition.build({ store, documents, user: account, rows: forReport(account, ''), query, now, publicOrigin, origin, project, iso: own.isometrics?.find(row => row.id === iso.id), site: environment.site(project.siteId) ?? null });
+            const reportRows = forReport(account, '');
+            const used = new Set(isoCertificates(environment, iso).map(row => row.id));
+            const filtered = { ...reportRows, certifications: (reportRows.certifications || []).filter(row => used.has(row.id)) };
+            return definition.build({ store, documents, user: account, rows: definition.key === 'certification-index' ? filtered : reportRows, query, now, publicOrigin, origin, project, iso: own.isometrics?.find(row => row.id === iso.id), site: environment.site(project.siteId) ?? null });
           }
           // A document of its own record prints only what traces back to this isometric (and its project).
           if (definition.scope === 'scoped') return definition.build({ store, documents, user: account, rows: forReport(account, definition.report), query, now, isometrics: [iso], isoIds: new Set([iso.id]), projectIds: new Set(project ? [project.id] : []) });

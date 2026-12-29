@@ -58,7 +58,7 @@ export const CERTIFICATE_COLUMNS: { header: string; width: number; align?: 'cent
 export interface CertificationIndexInput {
   rows: Rows; certificates: Row[]; generatedAt: Date;
   /** Header lines: the project (or "All projects"), the main project and whether the list is limited to linked certificates. */
-  project: string; mainProject: string; limited: boolean;
+  project: string; mainProject: string; limited: boolean; isoNo?: string;
   headerData: LislHeaderData; company: CompanyForDocuments | null;
 }
 export function certificationIndexPdf(input: CertificationIndexInput) {
@@ -68,11 +68,11 @@ export function certificationIndexPdf(input: CertificationIndexInput) {
     async layout(pdf) {
       const grid = labelValueGrid([
         { label: 'Project', value: input.project }, { label: 'Main project', value: input.mainProject },
-        { label: 'Certificates', value: String(lines.length) }, { label: 'Filter', value: input.limited ? 'Only certificates linked to the project' : 'All certificates' },
+        { label: 'Certificates', value: String(lines.length) }, { label: 'Filter', value: input.isoNo ? 'Used on ' + input.isoNo : input.limited ? 'Only certificates linked to the project' : 'All certificates' },
       ], { columns: 2, size: 7.5, labelShare: 0.2 });
       const header = stack([await lislReportHeader(pdf, 'Certification index', input.headerData, input.company), box(grid, { fill: GREY_FILL, stroke: GREY_LINE, padding: 4 }), spacer(6)]);
       const table: TableSpec = { columns: CERTIFICATE_COLUMNS.map(column => ({ header: column.header, width: column.width, align: column.align })), rows: lines.map(line => line.cells), size: 7, headerSize: 7, fit: 'wrap', padding: 2.5 };
-      return { header, table, after: lines.length ? [] : [textBlock('No certificates to list.', { size: 8, font: 'italic' })] };
+      return { header, table, after: lines.length || input.isoNo ? [] : [textBlock('No certificates to list.', { size: 8, font: 'italic' })] };
     },
   });
 }
@@ -90,7 +90,7 @@ export const certificationIndexDocument: PdfProjectDocumentDefinition = {
     // (supplier, material, type of material...), which a pilot's own field list would otherwise hide from this document.
     const lookups: Rows = Object.fromEntries(['materials', 'material_types', 'material_parts', 'suppliers'].map(key => [key, store.list(key)]));
     const stored = new Map(store.list('certifications').map(cert => [cert.id, cert]));
-    const { bytes } = await certificationIndexPdf({ rows: lookups, certificates: certificates.map(cert => stored.get(cert.id) ?? cert), generatedAt: now, limited, headerData: lislHeaderData(rows, iso, project ?? undefined), company: companyForDocuments(store, documents), project: project ? [text(project.internnumber), text(project.description)].filter(Boolean).join(' - ') : 'All projects', mainProject: text(site?.name) });
+    const { bytes } = await certificationIndexPdf({ rows: lookups, certificates: certificates.map(cert => stored.get(cert.id) ?? cert), generatedAt: now, limited, isoNo: text(iso?.isoNo), headerData: lislHeaderData(rows, iso, project ?? undefined), company: companyForDocuments(store, documents), project: project ? [text(project.internnumber), text(project.description)].filter(Boolean).join(' - ') : 'All projects', mainProject: text(site?.name) });
     return { bytes, fileName: `${fileDay(now)}-${fileSafe(project?.internnumber ?? site?.name, 'all-projects')}-certification-index` };
   },
 };

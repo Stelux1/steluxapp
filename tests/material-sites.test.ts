@@ -294,7 +294,7 @@ test('E3: Add material from DB, Import in ISO and the certificate picker offer t
   assert.equal(imported.length, 1); assert.equal(imported[0].materialId || '', '', 'not linked to the North-only material');
   // The browser lists follow the same rule (Add material from DB, the custom group list and the certificate picker), and a material a certificate points at stays shown.
   const materialsPage = readFileSync('client/mto-materials.tsx', 'utf8'), certificates = readFileSync('client/certifications.tsx', 'utf8');
-  assert.match(materialsPage, /const materials = useSiteMaterials\(iso\), groups/);
+  assert.match(materialsPage, /const materials = useSiteMaterials\(iso\);/);
   assert.match(materialsPage, /materialsOnSite\(activeRows\(rows, 'materials'\), site, allRows\.catalog_sites\)/);
   assert.match(certificates, /materialsOnSite\(activeRows\(rows, 'materials'\), text\(record\?\.siteId\) \|\| siteId, allRows\.catalog_sites\)/);
   assert.match(certificates, /const chosenMaterial = materials\.find\(row => row\.id === values\.materialId\) \|\| \(rows\.materials \|\| \[\]\)\.find/);

@@ -4,7 +4,7 @@ import { AlertCircle, ArrowUpDown, ChevronDown, Download, History, Loader2, Penc
 import { Link } from 'react-router-dom';
 import type { Row } from '../shared/types.ts';
 import { availableInventory, isoOutstanding, materialIdentity, materialRecord } from '../shared/materials.ts';
-import { ADD_MATERIAL_DIALOG, ISO_IMPORT_COLUMNS, ISO_MATERIAL_PAGE_SIZE, ISO_MATERIAL_PAGE_SIZES, NO_REVISION_CHANGES, PILOT_MATERIAL_RULES, SET_TYPE_DIALOG, chargeNumberOptions, formatMaterialStatus, inventoryLevel, inventoryTooltip, isoMaterialDeleteRefusal, isoMaterialInputErrors, isoRevisions, listIsoMaterials, materialLineStatuses, materialStatus, materialStatusByRevision, materialsOfGroup, orderDetails, revisionLabel, type IsoImportRow, type MaterialInputOptions, type MaterialLineStatus } from '../shared/mto-materials.ts';
+import { ADD_MATERIAL_DIALOG, ISO_IMPORT_COLUMNS, ISO_MATERIAL_PAGE_SIZE, ISO_MATERIAL_PAGE_SIZES, NO_REVISION_CHANGES, PILOT_MATERIAL_RULES, SET_TYPE_DIALOG, chargeNumberOptions, formatMaterialStatus, inventoryLevel, inventoryTooltip, isoMaterialDeleteRefusal, isoMaterialInputErrors, isoRevisions, listIsoMaterials, materialLineStatuses, materialStatus, materialStatusByRevision, orderDetails, revisionLabel, type IsoImportRow, type MaterialInputOptions, type MaterialLineStatus } from '../shared/mto-materials.ts';
 import { RESOURCE_MAP } from './catalog.ts';
 import { activeRows, useWorkspace } from './context.tsx';
 import { ApiError, api, apiUrl, formatDate, formatNumber, post } from './api.ts';
@@ -273,12 +273,35 @@ function ReadOnly({ label, value }: { label: string; value: string }) {
 }
 /** A search box over a list of choices (the reference's group and material lists): type to narrow, click one to choose it. */
 function SearchChoice({ label, placeholder, empty, options, value, onChange, error, required }: { label: string; placeholder: string; empty: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void; error?: string; required?: boolean }) {
-  const id = useId(), [query, setQuery] = useState('');
+  const id = useId(), [query, setQuery] = useState(''), [open,setOpen] = useState(false), [active,setActive] = useState(0);
   const terms = query.trim().toLowerCase().split(/\s+/);
-  const matching = options.filter(option => terms.every(term => option.label.toLowerCase().includes(term)));
+  const matching = open ? options.filter(option => terms.every(term => option.label.toLowerCase().includes(term))) : [];
+  const shown = matching.slice(0, 60);
+  const choose = (option: typeof options[number]) => {
+    onChange(option.value); setQuery(option.label); setOpen(false);
+  };
   return <div className="field full-width"><label htmlFor={id}>{label}{required && <span className="required"> *</span>}</label>
-    <input id={id} type="search" autoComplete="off" placeholder={placeholder} value={query} onChange={event => setQuery(event.target.value)} aria-describedby={error ? `${id}-error` : undefined}/>
-    <div className="mto-choice-list" role="listbox" aria-label={label}>{matching.length > 50 && <small>First 50 of {matching.length} · Type more to narrow</small>}{matching.slice(0,50).map(option => <button type="button" role="option" aria-selected={option.value === value} key={option.value} className={option.value === value ? 'is-active' : undefined} onClick={() => onChange(option.value)}>{option.label}</button>)}{!matching.length && <p className="muted">{empty}</p>}</div>
+    <input id={id} type="search" role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={id+'-list'}
+      aria-activedescendant={open && shown[active] ? id+'-'+active : undefined}
+      autoComplete="off" placeholder={placeholder} value={query} onFocus={event => { if (value) event.target.select(); }}
+      onBlur={() => setOpen(false)} onChange={event => {
+        setQuery(event.target.value); setOpen(Boolean(event.target.value.trim())); setActive(0); onChange('');
+      }} onKeyDown={event => {
+        if (event.key === 'Escape' && open) { event.stopPropagation(); setOpen(false); }
+        if (event.key === 'Enter' && open) { event.preventDefault(); if (shown[active]) choose(shown[active]); }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault(); setOpen(true);
+          const next = Math.max(0, Math.min(shown.length-1, active + (event.key === 'ArrowDown' ? 1 : -1)));
+          setActive(next); document.getElementById(id+'-'+next)?.scrollIntoView({block:'nearest'});
+        }
+      }} aria-describedby={error ? id+'-error' : undefined}/>
+    {open && <div id={id+'-list'} role="listbox" className="catalog-dropdown" aria-label={label} key={query}>
+      {shown.map((option,index) => <button type="button" role="option" tabIndex={-1} id={id+'-'+index}
+        aria-selected={active === index} key={option.value} onMouseDown={event => event.preventDefault()}
+        onClick={() => choose(option)}>{option.label}</button>)}
+      {!shown.length && <small>{empty}</small>}
+      {matching.length > shown.length && <small>First {shown.length} of {matching.length} · Type more to narrow</small>}
+    </div>}
     {error && <small id={`${id}-error`} className="field-error">{error}</small>}</div>;
 }
 
@@ -332,11 +355,10 @@ function StockComparison({available, needed, unit}: {available:number; needed:nu
 function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) {
   const { rows } = useWorkspace(); const { error, fields, busy, submit } = useAddMaterial(iso, onClose); const rules = useInputRules(iso);
   const saved = useMemo(readSaved, []);
-  const materials = useSiteMaterials(iso), groups = [...new Set(materials.map(row => text(row.materialGroup)).filter(Boolean))].sort(byText);
+  const materials = useSiteMaterials(iso);
   const revisions = revisionOptions(rows, iso), phases = phaseOptions(rows);
-  const firstOf = (group: string) => materialsOfGroup(materials, group)[0]?.id ?? '';
-  const startGroup = saved.group && groups.includes(saved.group) ? saved.group : '';
-  const [group, setGroup] = useState(startGroup), [materialId, setMaterialId] = useState(() => firstOf(startGroup)), [quantity, setQuantity] = useState<number | ''>(() => saved.quantity ? Number(saved.quantity) : '');
+  const [typeFilter,setTypeFilter] = useState('');
+  const [materialId, setMaterialId] = useState(''), [quantity, setQuantity] = useState<number | ''>(() => saved.quantity ? Number(saved.quantity) : '');
   const [revisionId, setRevision] = useState(revisions[0]?.value ?? ''), [phaseId, setPhase] = useState(() => phases.some(phase => phase.value === saved.phaseId) ? saved.phaseId! : phases[0]?.value ?? '');
   const { canRecord } = useWorkspace();
   const selected = materials.find(row => row.id === materialId);
@@ -344,16 +366,25 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   const site = text(rows.projects?.find(project => project.id === iso.projectId)?.siteId);
   const inventory = useMemo(() => availableInventory(rows), [rows]);
   const needs = useMemo(() => isoOutstanding(rows, iso.id), [rows, iso.id]);
-  const inGroup = materials.filter(row => !group || row.materialGroup === group).map(row => ({id: row.id,
-    label: [row.materialNo, row.articleNo, row.description, unitOf(row.uom)].filter(Boolean).join(' — ')})), chosen = inGroup.find(item => item.id === materialId), phase = phases.find(item => item.value === phaseId);
-  return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ group, phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialGroup: group, materialId, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
-    <div className="full-width mto-selected" role="status">{group ? <>Selected Material Group: <strong>{group}</strong> · Material: <strong>{chosen?.label ?? '—'}</strong> · Type: <strong>{phase?.label ?? '—'}</strong></> : 'Nothing selected yet'}</div>
+  const types = useMemo(() => new Map((rows.material_types || []).map(row => [row.id, text(row.name)])), [rows]);
+  const catalog = useMemo(() => materials.map(row => {
+    const type = types.get(text(row.typeId)) || text(row.type);
+    return { value: row.id, type, label: [row.materialNo, row.articleNo, row.description, type, unitOf(row.uom)].filter(Boolean).join(' — ') };
+  }),[materials,types]);
+  const typeOptions = [...new Set(catalog.map(item => item.type).filter(Boolean))].sort(byText);
+  return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialId, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
+    <label className="field"><span>Type of material</span>
+      <input type="search" list="catalog-types" placeholder="All material types" value={typeFilter}
+        onChange={event => {setTypeFilter(event.target.value); setMaterialId('');}}/>
+      <datalist id="catalog-types">{typeOptions.map(type => <option key={type} value={type}/>)}</datalist>
+    </label>
+    <ReadOnly label="UOM" value={unit || '—'}/>
+    <SearchChoice key={typeFilter} label="Material" placeholder="Search material" empty="No materials found."
+      options={catalog.filter(item => item.type.toLowerCase().includes(typeFilter.trim().toLowerCase()))}
+      value={materialId} onChange={setMaterialId} error={fields.materialId} required/>
     <FieldInput field={{ name: 'quantity', label: unit ? `Quantity (${unit})` : 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
     <Choice label="Revision" value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     <Choice label="Type" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
-    <SearchChoice label="Material group" placeholder="Search material group" empty="No material groups found." options={groups.map(value => ({ value, label: value }))} value={group} onChange={value => { setGroup(value); setMaterialId(firstOf(value)); }} error={fields.materialGroup} required/>
-    {group && <button type="button" className="text-link" onClick={() => { setGroup(''); setMaterialId(''); }}>Search all groups</button>}
-    <SearchChoice key={group} label="Material" placeholder="Search material" empty="No materials found." options={inGroup.map(item => ({ value: item.id, label: item.label }))} value={materialId} onChange={id => { setMaterialId(id); setGroup(text(materials.find(row => row.id === id)?.materialGroup)); }} error={fields.materialId} required/>
     {selected && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
       <StockComparison available={Math.max(0,inventory.get(site+'|catalog:'+materialId) || 0)}
         needed={(needs.get('catalog:'+materialId) || 0) + Math.max(0,Number(quantity) || 0)} unit={unit}/>
@@ -365,7 +396,7 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
 function AddCustomMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) {
   const { rows } = useWorkspace(); const { error, fields, busy, submit } = useAddMaterial(iso, onClose); const rules = useInputRules(iso);
   const uoms = activeRows(rows, 'uoms').map(row => text(row.name)), revisions = revisionOptions(rows, iso);
-  const [values, setValues] = useState<Record<string, unknown>>({ materialGroup: '', articleNo: '', legacyNo: '', materialNo: '', dia: '', lbs: '', phaseId: phaseOptions(rows)[0]?.value ?? '', price: '', quantity: '', uom: uoms.includes(DEFAULT_UOM) || !uoms.length ? DEFAULT_UOM : uoms[0], revisionId: revisions[0]?.value ?? '', chargeNo: '', description: '', addToDB: false });
+  const [values, setValues] = useState<Record<string, unknown>>({ materialGroup: '', articleNo: '', legacyNo: '', materialNo: '', dia: '', lbs: '', phaseId: phaseOptions(rows)[0]?.value ?? '', price: '', quantity: '', uom: uoms.includes(DEFAULT_UOM) || !uoms.length ? DEFAULT_UOM : uoms[0], revisionId: revisions[0]?.value ?? '', chargeNo: '', description: '', addToDB: true });
   const [chargeTerm, setChargeTerm] = useState('');
   const set = (name: string) => (value: unknown) => setValues(old => ({ ...old, [name]: value }));
   const str = (name: string) => text(values[name]);
@@ -373,7 +404,7 @@ function AddCustomMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) 
   const charges = chargeNumberOptions(activeRows(rows, 'certifications').map(row => text(row.chargeNo)), chargeTerm);
   const input = (name: string, label: string, extra: Partial<{ required: boolean; type: 'text' | 'number'; step: number }> = {}) => <FieldInput field={{ name, label, type: extra.type || 'text', required: extra.required, step: extra.step, min: undefined }} value={values[name]} onChange={set(name)} error={fields[name]}/>;
   return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Enter a material that is not in the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit}
-    onSubmit={event => { event.preventDefault(); void submit({ source: 'Custom', ...values, quantity: quantityOf(values.quantity), price: quantityOf(values.price), addToDB: Boolean(values.addToDB) }, { ...rules, requireGroup: true }); }}>
+    onSubmit={event => { event.preventDefault(); void submit({ source: 'Custom', ...values, quantity: quantityOf(values.quantity), price: quantityOf(values.price), addToDB: true }, { ...rules, requireGroup: true }); }}>
     <div className="field"><label htmlFor="custom-group">Material group<span className="required"> *</span></label><input id="custom-group" list="custom-group-options" required autoComplete="off" value={str('materialGroup')} aria-invalid={Boolean(fields.materialGroup)} onChange={event => set('materialGroup')(event.target.value)}/><datalist id="custom-group-options">{groups.map(group => <option key={group} value={group}/>)}</datalist>{fields.materialGroup && <small className="field-error">{fields.materialGroup}</small>}</div>
     {input('articleNo', 'Article No')}{input('legacyNo', 'Legacy No')}{input('materialNo', 'Material No', { required: true })}{input('dia', 'DIA')}{input('lbs', 'LBS/SCH')}
     <Choice label="Type" value={str('phaseId')} onChange={set('phaseId')} options={phaseOptions(rows)} empty={null} required error={fields.phaseId}/>
@@ -383,7 +414,7 @@ function AddCustomMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) 
     <Choice label="Revision" value={str('revisionId')} onChange={set('revisionId')} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     <ChargeNumber value={str('chargeNo')} onChange={set('chargeNo')} options={charges} term={chargeTerm} onAutoFill={() => setChargeTerm(str('materialNo'))}/>
     <div className="full-width">{input('description', 'Material description', { required: true })}</div>
-    <div className="full-width"><FieldInput field={{ name: 'addToDB', label: 'Also add material to Material DB', type: 'checkbox' }} value={values.addToDB} onChange={set('addToDB')} error={fields.addToDB}/></div>
+    <small className="full-width">This material will also be saved in the project Material database for reuse.</small>
   </Form>;
 }
 

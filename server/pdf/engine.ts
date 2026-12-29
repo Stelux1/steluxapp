@@ -303,6 +303,7 @@ export class PdfBuilder {
       canvas.rect(x, y, this.contentWidth, headerHeight, { fill: spec.headerFill ?? BLACK });
       let left = x;
       spec.columns.forEach((column, i) => {
+        if (i) canvas.line(left, y, left, y + headerHeight, {width: 0.6, color: spec.headerColor ?? WHITE});
         (Array.isArray(column.header) ? column.header : [column.header]).forEach((line, n) => canvas.text(line, column.align === 'right' ? left + layout.widths[i] - layout.pad : column.align === 'center' ? left + layout.widths[i] / 2 : left + layout.pad, y + layout.pad + n * lineHeight(layout.headerSize), { size: layout.headerSize, font: 'bold', color: spec.headerColor ?? WHITE, align: column.align, maxWidth: layout.widths[i] - 2 * layout.pad }));
         left += layout.widths[i];
       });
@@ -390,6 +391,15 @@ export class PdfBuilder {
       canvas.text(this.footerLeft, this.margins.left, y, { size: 7, color: 0.3 });
       if (!this.setup.omitPageNumber) canvas.text(`${i + 1}/${total}`, this.width - this.margins.right, y, { size: 7, color: 0.3, align: 'right' });
     });
+    // Fit the finished layout as a unit so narrow columns keep their labels and QR codes remain square.
+    const gutter = 20 * 72 / 25.4;
+    if (this.margins.left < gutter) {
+      const scale = Math.min(1, (this.width - gutter - Math.min(16, this.margins.right)) / this.contentWidth);
+      for (const page of this.doc.getPages()) {
+        page.scaleContent(scale, scale);
+        page.translateContent(gutter - scale * this.margins.left, (1-scale) * this.height / 2);
+      }
+    }
     return this.doc.save({ useObjectStreams: false });
   }
 }
