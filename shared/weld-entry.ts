@@ -177,7 +177,7 @@ export function missingWelderStamps(welds: Values[], welders: Values[], lookup: 
 /** Search over the weld table: every word must occur somewhere in the row's text (case does not matter). */
 export const weldMatchesSearch = (rowText: string, query: string) => text(query).toLowerCase().split(/\s+/).filter(Boolean).every(word => rowText.toLowerCase().includes(word));
 /** One entry of the Dia. select: its value is the id of the first diameter row that has this size. */
-export interface DiameterOption { value: string; label: string; ids: string[] }
+export interface DiameterOption { disabled?: boolean; value: string; label: string; ids: string[] }
 /**
  * Dia. options of the weld form. Hosted: one entry per distinct "Size in inches" of the catalog (labelled with that value), so the
  * reducer pairs and mm sizes of a large catalog do not multiply the list; a row without an inch size keeps its own entry, labelled
@@ -613,7 +613,7 @@ export const diameterTextOrder = <T extends { label: string }>(options: T[]) => 
 export const DIAMETER_MESSAGES = {
   mismatch: (sizes: string) => `Dia. must equal the diameter of charge 1/2 (${sizes}).`,
   required: (sizes: string) => `Dia. must be chosen and match the diameter of charge 1/2 (${sizes}).`,
-  pick: 'Choose a default diameter when charge 1 and charge 2 differ.',
+  pick: 'Confirm the diameter for this weld.',
 };
 /** An inch size as one comparable text: quotes and spaces dropped, decimal comma read as a point, numbers rounded to 4 decimals. */
 export function normalizeSizeInch(value: unknown): string {
@@ -623,14 +623,14 @@ export function normalizeSizeInch(value: unknown): string {
 }
 /** One end of a size label: 1.1/2 (one and a half), 3/4, 2 or 2,5. */
 export function parseInchSize(token: string): string {
-  const value = token.trim(), mixed = /^(\d+)\.(\d+)\/(\d+)$/.exec(value), fraction = /^(\d+)\/(\d+)$/.exec(value);
+  const value = token.trim().replace(/(\d)\s+(?=\d+\/)/g, '$1.'), mixed = /^(\d+)\.(\d+)\/(\d+)$/.exec(value), fraction = /^(\d+)\/(\d+)$/.exec(value);
   if (mixed && Number(mixed[3]) !== 0) return normalizeSizeInch(String(Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3])));
   if (fraction && Number(fraction[2]) !== 0) return normalizeSizeInch(String(Number(fraction[1]) / Number(fraction[2])));
   return /^\d+([.,]\d+)?$/.test(value) ? normalizeSizeInch(value) : '';
 }
 /** The ends of a composite size such as 4"x2" (a reducer); none for a single size. */
 export function compositeEnds(label: unknown): string[] {
-  const value = text(label).replace(/[″”"]/g, '').replace(/\s+/g, '').replace(/×/g, 'x');
+  const value = text(label).replace(/[″”"]/g, '').replace(/(\d)\s+(?=\d+\/)/g, '$1.').replace(/\s+/g, '').replace(/×/g, 'x');
   if (!value.toLowerCase().includes('x')) return [];
   const sizes: string[] = [];
   for (const part of value.split(/x/i)) { if (!part) continue; const size = parseInchSize(part); if (!size) return []; sizes.push(size); }
@@ -661,7 +661,7 @@ export function diameterAllowance(set1: string[], set2: string[], diaSize: strin
   if (!allowed.includes(dia)) return { ok: false, reason: 'mismatch', needsRadio, choices, label };
   return { ok: true, reason: '', needsRadio, choices, label };
 }
-export interface DiameterContext { certificates: Map<string, Values>; diameters: Map<string, Values>; }
+export interface DiameterContext { originalDiameterId?: unknown; certificates: Map<string, Values>; diameters: Map<string, Values>; }
 /**
  * Dia. must be a size of the chosen certificate(s). Skipped for a GAP / SP / E / B number, for an explicit length, and
  * when no side holds a certificate (CONN ISO, EXISTING and the placeholders are not checked). `defaultDiameter` is
@@ -675,6 +675,15 @@ export function weldDiameterCheck(weld: Values, context: DiameterContext): Diame
   if (!set1.length && !set2.length) return pass;
   const row = context.diameters.get(text(weld.diameterId));
   const dia = row ? normalizeSizeInch(row.sizeinch) || normalizeSizeInch(row.diameter) : '';
+  // A fitting can be used on either end, even when the other charge shares one size.
+  const sizesOffered = [...new Set([...set1, ...set2])];
+  if (sizesOffered.length === 1 && (!set1.length || !set2.length)) {
+    const original = diameterRowSize(context.diameters.get(text(context.originalDiameterId)));
+    if (original && original !== sizesOffered[0]) sizesOffered.push(original);
+  }
+  if (sizesOffered.length > 1) {
+    return diameterAllowance(sizesOffered.slice(0,1), sizesOffered.slice(1), dia, text(weld.defaultDiameter));
+  }
   return diameterAllowance(set1, set2, dia, text(weld.defaultDiameter));
 }
 /** The field messages of a failed Dia. check. */
@@ -896,12 +905,8 @@ export function inlineChargeSelection(weld: Values, value: string, side: 1 | 2, 
 export const chargeValue = (weld: Values, side: 1 | 2) => isSideValue(weld[`chargeNo${side}`]) ? text(weld[`chargeNo${side}`]) : text(weld[`certificate${side}Id`]);
 
 /** Explain the same checks as save-weld before an inline LISL selection. */
-export function inlineChargeReason(weld: Values, side: 1 | 2, certificate: Values, context: DiameterContext) {
+export function inlineChargeReason(certificate: Values) {
   const missing = ['controlled','accepted'].filter(key => certificate[key] !== true);
   if (missing.length) return 'Needs ' + missing.map(key => key === 'controlled' ? 'Controlled' : 'Accepted').join(' + ');
-  const check = weldDiameterCheck({
-    ...weld, [`certificate${side}Id`]: certificate.id, [`chargeNo${side}`]: certificate.chargeNo,
-    diameterId: weld.diameterId || certificate.diameterId,
-  }, context);
-  return check.ok ? '' : check.reason === 'pick' ? 'Choose default diameter in Edit weld' : 'Diameter mismatch';
+  return '';
 }

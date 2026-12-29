@@ -1,3 +1,4 @@
+import { diameterList } from './diameter-list.ts';
 import type { Row } from './types.ts';
 import { DIAMETER_CHART, chartPosition, chartRecord, diameterStandard, dnName, type ChartSize } from './diameter-standard.ts';
 import { weldLocation } from './weld-entry.ts';
@@ -20,6 +21,24 @@ export function standardDiameters(all: Row[], enabled: Row[], site?: Row) {
     if (matches.some(row => row.diameter === name)) return [];
     return [{ ...chartRecord(size,standard,i), diameter: matches.some(row => row.diameter === preferred) ? name : preferred,
       id: 'nps-dn-' + size.dn, _version: 0, _createdAt: '', _updatedAt: '', _archived: false } as Row];
+  });
+}
+
+// Preserve existing IDs and site exclusions. Extra chart records are materialized only on save.
+export function diameterChoices(all: Row[], enabled: Row[], site?: Row, fittings = false) {
+  const basic = standardDiameters(all, enabled, site);
+  const allowed = new Set(enabled.map(row => row.id));
+  return diameterList.flatMap(([label, dn, od], index): Row[] => {
+    if (typeof dn === 'number' && DIAMETER_CHART.some(size => size.dn === dn)) {
+      const size = DIAMETER_CHART.find(size => size.dn === dn)!;
+      const row = basic.find(item => Number(item.sizeinch) === size.inch);
+      return row ? [{ ...row, optionLabel: label }] : [];
+    }
+    if (!fittings && typeof dn !== 'number') return [];
+    const match = all.find(item => item.diameter === label);
+    if (match) return allowed.has(match.id) ? [match] : [];
+    return [{ id: 'chart-dn-' + dn, diameter: label, sorting: index + 1, _version: 0, _archived: false,
+      _createdAt: '', _updatedAt: '', ...(typeof od === 'number' ? { size: od, sizeinch: parseFloat(label), outline: Math.round(Math.PI * od * 10) / 10 } : { size: parseFloat(od) }) }];
   });
 }
 

@@ -4,6 +4,7 @@
  * certificate fields of a main project, and the cascade from a welder to its qualifications.
  */
 import type { Row } from '../shared/types.ts';
+import { resolveNps } from './diameter-standard.ts';
 import { composeDiameter, unitErrors, unitPrefill } from '../shared/diameter-standard.ts';
 import { catalogMaterialType, materialTypeName, CUSTOM_RANGES, FLAG_BULK_FIELDS, WELDERCARD_LISTS, joinIds, joinWqNos, splitIds, splitWqNos, welderWqNumbers, FREE_VALUE_MAX, HOSTED_FREE_VALUES, isWelderRole, QUALIFICATION_RANGES, SITE_OWNED, certificateMandatoryErrors, diameterIdFor, diameterNumbers, hostedRequiredErrors, inOwnerSite, isoAsmeLabel, nextSiteIndexNumber, ownerRows, ownerSites, rangeErrors, sitesMeet } from '../shared/welder-data.ts';
 import { WPS_RANGES } from '../shared/wps.ts';
@@ -61,6 +62,9 @@ export function prepareWelderData(store: Store, key: string, input: Record<strin
   if (key === 'certifications') {
     // The diameter is a Weld diameter; its text is kept on the record for the documents that print it. A typed text
     // (an import, an older certificate) is matched to the Weld diameter of that name.
+    if (merged.siteId && /^(chart|nps)-dn-/.test(String(next.diameterId))) {
+      resolveNps(store, next, store.get('sites', String(merged.siteId)), true);
+    }
     const diameters = store.list('diameters', true);
     if (next.diameterId !== undefined) { const chosen = diameters.find(row => row.id === next.diameterId); next.diameter = chosen ? String(chosen.diameter ?? '') : ''; }
     else if (next.diameter !== undefined && blank(merged.diameterId)) next.diameterId = diameterIdFor(next.diameter, diameters);

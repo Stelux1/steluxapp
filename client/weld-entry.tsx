@@ -1,5 +1,4 @@
-import { standardDiameters, basicType, typeOptions, nps } from '../shared/weld-standards.ts';
-import { DIAMETER_CHART } from '../shared/diameter-standard.ts';
+import { diameterChoices, basicType, typeOptions } from '../shared/weld-standards.ts';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, RotateCcw, Stamp, Trash2 } from 'lucide-react';
 import { useWorkspace, activeRows } from './context.tsx';
@@ -51,14 +50,14 @@ function useWelderSlots(values: Values, errors: Values, resetKey = '') {
       <button className="text-link" type="button" onClick={() => setCount(visible+1)}>+ Add welder</button>}</Fragment>;
   };
 }
-export function useDiameterOptions(textOrder = false, keep?: unknown) {
+export function useDiameterOptions(textOrder = false, keep?: unknown, fittings = false) {
   const { rows, user, siteId } = useWorkspace();
   return useMemo(() => {
     const hosted = Boolean(user.availability?.features.includes('pilots')), all = activeRows(rows, 'diameters');
     if (hosted) {
-      const choices = standardDiameters(all, enabledOptions('diameters',all,siteId,rows),rows.sites?.find(site => site.id === siteId));
+      const choices = diameterChoices(all, enabledOptions('diameters',all,siteId,rows),rows.sites?.find(site => site.id === siteId), fittings);
       const result = choices.map(row => ({
-        value: row.id, label: nps(DIAMETER_CHART.find(size => size.inch === Number(row.sizeinch))!), ids: [row.id], disabled: false,
+        value: row.id, label: String(row.optionLabel || row.diameter), ids: [row.id], disabled: false,
       }));
       const old = all.find(row => row.id === keep);
       if (old && !result.some(item => item.value === keep)) result.push({value:old.id, label:String(old.diameter), ids:[old.id], disabled:true});
@@ -66,7 +65,7 @@ export function useDiameterOptions(textOrder = false, keep?: unknown) {
     }
     const options = diameterOptions(all, hosted);
     return textOrder ? diameterTextOrder(options) : options;
-  }, [rows, user, siteId, textOrder, keep]);
+  }, [rows, user, siteId, textOrder, keep, fittings]);
 }
 function useWeldData(iso: Row) {
   const { rows, allRows, welderStamps } = useWorkspace();
@@ -88,7 +87,7 @@ function useWeldData(iso: Row) {
       });
     const lookups = { diameters: byId('diameters'), materialTypes: byId('material_types'), materialParts: byId('material_parts'), materials };
     const catalog = activeRows(rows,'diameters');
-    for (const row of standardDiameters(catalog,enabledOptions('diameters',catalog,site?.id,rows),site)) lookups.diameters.set(row.id,row);
+    for (const row of diameterChoices(catalog,enabledOptions('diameters',catalog,site?.id,rows),site)) lookups.diameters.set(row.id,row);
     return {
       all, welds, deleted: orderedWelds(all.filter(weld => weld._archived), true), project, site, certificates, offered, lookups, requests: rows.inspection_requests || [],
       lock: lockContext(rows.weld_types, rows.releases, rows.isometrics),
@@ -330,7 +329,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
   const shown = (name: string) => !hidden.has(name);
   // Live rules: missing mandatory fields are marked and block saving; Dia. is compared with the chosen certificates.
   const missing = missingMandatoryFields(data.site, values), blocked = Object.keys(missing).length > 0;
-  const diameterCheck = weldDiameterCheck({ ...values, defaultDiameter }, { certificates: data.certs, diameters: data.diameters });
+  const diameterCheck = weldDiameterCheck({ ...values, defaultDiameter }, { originalDiameterId: weld?.diameterId, certificates: data.certs, diameters: data.diameters });
   const reasonNeeded = Boolean(weld) && (ndt.locked || ndtOrPwhtInProgress(data.requests, str(weld?.id)));
   const reasonMissing = reasonNeeded && !editReason(note);
   const addNew = weld ? addNewEnabled(values.weldNo, weld.weldNo, data.all.map(row => row.weldNo)) : false;
@@ -363,7 +362,7 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     if (!str(values.weldNo).trim()) found.weldNo = 'Weld no. is required.';
     if (explicit && values.dialen !== '' && !(Number(values.dialen) > 0)) found.dialen = 'Length in mm must be above zero.';
     if (explicit && values.ndoReq && values.ndtpercent !== '' && !(Number(values.ndtpercent) >= 0 && Number(values.ndtpercent) <= 100)) found.ndtpercent = 'NDT percent must be between 0 and 100.';
-    Object.assign(found, duplicateWelderErrors(values), wpsDiameterErrors(data.site, values, chosenWps, weldDiameterOf(values, data.diameters)), diameterErrors({ ...values, defaultDiameter }, { certificates: data.certs, diameters: data.diameters }));
+    Object.assign(found, duplicateWelderErrors(values), wpsDiameterErrors(data.site, values, chosenWps, weldDiameterOf(values, data.diameters)), diameterErrors({ ...values, defaultDiameter }, { originalDiameterId: weld?.diameterId, certificates: data.certs, diameters: data.diameters }));
     for (const side of [1, 2]) if (!weld || str(weld[`certificate${side}Id`]) !== str(values[`certificate${side}Id`])) {
       const sides = str(values[`certificate${side}Id`]) ? [side] : [];
       Object.assign(found, certificateSelectionErrors(values, sides, data.certificates), certificateErrors(data.site, values, sides, data.certificates, str(data.project?.id), { links: rows.certificate_projects || [] }));
@@ -397,14 +396,18 @@ export function WeldDialog({ iso, weld, data, onClose, lockedReason, onDeleted }
     catch (failure) { setError(errorMessage(failure)); setFields((failure as ApiError).fields || {}); } finally { setBusy(false); }
   }
   const e = fields, red = (name: string) => Boolean(missing[name]);
-  const diameterError = e.diameterId || (!diameterCheck.ok && diameterCheck.reason !== 'pick' && (values.diameterId || diameterCheck.reason === 'mismatch') ? diameterErrors({ ...values, defaultDiameter }, { certificates: data.certs, diameters: data.diameters }).diameterId : undefined);
+  const diameterError = e.diameterId || (!diameterCheck.ok && diameterCheck.reason !== 'pick' && (values.diameterId || diameterCheck.reason === 'mismatch') ? diameterErrors({ ...values, defaultDiameter }, { originalDiameterId: weld?.diameterId, certificates: data.certs, diameters: data.diameters }).diameterId : undefined);
   function charge(side: 1 | 2) {
     const certificate = selectedCharge(side), details = chargeDetails(certificate, data.lookups);
     return <div className="weld-charge">
-      <SelectField label={`Charge number ${side}`} value={chargeValue(values, side)} options={chargeOptions(data, str(values[`certificate${side}Id`]), mode, diaSize, offeredCharges)} error={e[`chargeNo${side}`] && !missing[`chargeNo${side}`] ? e[`chargeNo${side}`] : e[`certificate${side}Id`]} invalid={red(`chargeNo${side}`)} placeholder="-------" hint={disabledCertificates ? `Greyed certificates cannot be selected: both Controlled and Accepted must be enabled.${projectCertificates(data.site) ? ' Only certificates linked to this project are offered.' : ''}` : undefined} onChange={value => set(chargeSelection(value, side, data.certificates))}/>
+      <SelectField label={`Charge number ${side}`} value={chargeValue(values, side)} options={chargeOptions(data, str(values[`certificate${side}Id`]), mode, diaSize, offeredCharges)} error={e[`chargeNo${side}`] && !missing[`chargeNo${side}`] ? e[`chargeNo${side}`] : e[`certificate${side}Id`]} invalid={red(`chargeNo${side}`)} placeholder="-------" hint={disabledCertificates ? `Greyed certificates cannot be selected: both Controlled and Accepted must be enabled.${projectCertificates(data.site) ? ' Only certificates linked to this project are offered.' : ''}` : undefined} onChange={value => { setDefaultDiameter(''); set(chargeSelection(value, side, data.certificates)); }}/>
       {weld && <CheckField label={side === 1 ? 'Upd. prev. weld' : 'Upd. next weld'} checked={side === 1 ? updatePrev : updateNext} disabled={side === 1 ? !hasPrev : !hasNext} hint={`Copies this charge to the adjoining side of the ${side === 1 ? 'previous' : 'next'} weld in table order.`} onChange={side === 1 ? setUpdatePrev : setUpdateNext}/>}
       {details.length > 0 && <table className="weld-charge-details" aria-label={`Material of charge number ${side}`}><tbody>{details.map(([label, value]) => <tr key={label}><th scope="row">{label}</th><td>{value || '—'}</td></tr>)}</tbody></table>}
-      {side === 1 && diameterCheck.needsRadio && <fieldset className="weld-default-diameter"><legend>Default diameter:</legend>{diameterCheck.choices.map(size => <label key={size}><input type="radio" name="defaultDiameter" value={size} checked={defaultDiameter === size} onChange={() => setDefaultDiameter(size)}/>{sizeText(size)}</label>)}{(e.defaultDiameter || !diameterCheck.ok && diameterCheck.reason === 'pick') && <small className="field-error">{e.defaultDiameter || DIAMETER_MESSAGES.pick}</small>}</fieldset>}
+      {side === 1 && diameterCheck.needsRadio && <fieldset className="weld-default-diameter"><legend>Default diameter:</legend>{diameterCheck.choices.map(size => <label key={size}><input type="radio" name="defaultDiameter" value={size} checked={defaultDiameter === size} disabled={!diameters.some(item => !item.disabled && diameterRowSize(data.diameters.get(item.value)) === size)}
+          onChange={() => {
+            const option = diameters.find(item => !item.disabled && diameterRowSize(data.diameters.get(item.value)) === size);
+            if (option) { setDefaultDiameter(size); set({diameterId: option.value}); }
+          }}/>{sizeText(size)}</label>)}{(e.defaultDiameter || !diameterCheck.ok && diameterCheck.reason === 'pick') && <small className="field-error">{e.defaultDiameter || DIAMETER_MESSAGES.pick}</small>}</fieldset>}
     </div>;
   }
   const slot = useWelderSlots(values,fields,lastAdded);
@@ -708,6 +711,8 @@ export interface WeldsPanelProps {
 function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   const { canRecord, canRun, refresh, notify, user } = useWorkspace(); const data = useWeldData(iso);
   const { rows } = useWorkspace();
+  const sizes = useDiameterOptions();
+  const [confirmation, setConfirmation] = useState<{weld: Row; side: 1 | 2; value: string; choices: string[]} | null>(null);
   const [savingCharge, setSavingCharge] = useState(false);
   const [spoolWeld, setSpoolWeld] = useState<Row | null>(null);
   const [selected, setSelected] = useState<string[]>([]), [showDeleted, setShowDeleted] = useState(false);
@@ -726,6 +731,9 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   };
   const weldersOf = (weld: Row) => WELDERS.map(name => data.welders.get(str(weld[name]))).filter((row): row is Row => Boolean(row));
   const listed = showDeleted ? data.deleted : welds;
+  const chargeWidth = (side: 1 | 2) => listed.reduce((width, weld) =>
+    Math.max(width, 28 + Array.from(sideCellTexts(sideOf(weld, side)).charge).length * 11), 96);
+  const widths = { 'chg-1': chargeWidth(1), 'chg-2': chargeWidth(2) };
   const checked = showDeleted ? [] : listed.filter(weld => selected.includes(weld.id) && !locks.get(weld.id)!.locked);
   const unlocked = showDeleted ? [] : listed.filter(weld => !locks.get(weld.id)!.locked);
   // Checked welds still go to the NDT / VT / PWHT actions; Mass edit and Delete refuse a checked weld locked by its NDT request.
@@ -733,15 +741,25 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
   const editChecked = (open: () => void) => { if (!checked.length) notify(MASS_EDIT_SELECT_NOTHING, 'warning'); else if (ndtFrozen) notify(ndtLockRefusal(ndtFrozen.weldNo), 'warning'); else open(); };
   const canAdd = canRun('save-weld', {}), canEdit = canRun('save-weld', { weldId: 'x' }), canOpen = canEdit || NDT_TYPES.some(type => canRun('inspection-upload', { type })), canMass = canRun('mass-edit-welds'), canDelete = canRecord('welds', 'delete');
   async function toggleDeleted() { setShowDeleted(value => !value); setSelected([]); try { await refresh(); } catch { /* the workspace shows its own connection error */ } }
-  async function updateCharge(weld: Row, side: 1 | 2, value: string) {
+  async function updateCharge(weld: Row, side: 1 | 2, value: string, size = '') {
     if (savingCharge || frozen(weld)) return;
+    const patch = inlineChargeSelection(weld, value, side, data.certificates);
+    const check = weldDiameterCheck({ ...weld, ...patch }, { originalDiameterId: weld.diameterId, certificates: data.certs, diameters: data.diameters });
+    if (check.needsRadio && !size) { setConfirmation({ weld, side, value, choices: check.choices }); return; }
+    if (size) {
+      const option = sizes.find(item => !item.disabled && diameterRowSize(data.diameters.get(item.value)) === size);
+      if (!option || !check.choices.includes(size)) return;
+      patch.diameterId = option.value;
+      patch.defaultDiameter = size;
+      setConfirmation(null);
+    }
     const reason = ndtLocks.get(weld.id)?.locked || ndtOrPwhtInProgress(data.requests, weld.id);
     const note = reason ? editReason(window.prompt('Reason for changing the charge number') || '') : '';
     if (reason && !note) return;
     setSavingCharge(true);
     try {
       await post('/actions/save-weld', { isoId: iso.id, weldId: weld.id, expectedVersion: weld._version,
-        ...inlineChargeSelection(weld, value, side, data.certificates), ...(note ? { note } : {}) });
+        ...patch, ...(note ? { note } : {}) });
       await refresh();
     } catch (failure) { notify(errorMessage(failure), 'warning'); }
     finally { setSavingCharge(false); }
@@ -753,7 +771,7 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
     const offered = editable && wpsValidation(data.site) ? chargesForWelders(data.offered, WELDERS.map(name => str(weld[name])),
       data.wps.get(str(weld.wpsId)), rows.welder_certificates, str(weld.date) || todayText(),
       c => diameterSizeMm(data.diameters.get(str(c.diameterId)))) : data.offered;
-    return <><td className="tabular">{text.index}</td><td className="tabular weld-wrap">
+    return <><td className="tabular">{text.index}</td><td className="tabular weld-charge-number">
       {editable ? <span style={{position:'relative',display:'block',color:'var(--accent)'}} onClick={event => event.stopPropagation()}>
         {text.charge} ▾
         <select style={{position:'absolute',inset:0,width:'100%',height:'100%',opacity:0,cursor:'pointer'}}
@@ -764,7 +782,7 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
             .map(option => {
               const cert = data.certs.get(option.value);
               const reason = cert && option.value !== chargeValue(weld, side)
-                ? inlineChargeReason(weld, side, cert, { certificates: data.certs, diameters: data.diameters }) : '';
+                ? inlineChargeReason(cert) : '';
               return <option key={option.value} value={option.value} disabled={option.disabled || !!reason}>{option.label}{reason && ' — ' + reason}</option>;
             })}
         </select>
@@ -802,8 +820,8 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
         {checked.length > 0 && <button type="button" className="btn small" onClick={() => setSelected([])}>Clear</button>}
         {showDeleted && <button type="button" className="btn small" onClick={() => void toggleDeleted()}>{WELD_BRING_BACK_WORDING.showActive}</button>}
       </div></div>
-    {listed.length ? <div className="weld-table-box" tabIndex={0} role="region" aria-labelledby={titleId}><table className="data-table weld-table" aria-label={`${showDeleted ? 'Deleted welds' : 'Welds'} of ${str(iso.isoNo)}`}>
-      <colgroup>{LISL_COLUMNS.map(column => <col key={column.key} className={`weld-col-${column.key}`}/>)}<col className="weld-col-select"/></colgroup>
+    {listed.length ? <div className="weld-table-box" tabIndex={0} role="region" aria-labelledby={titleId}><table style={{minWidth: 930 + widths['chg-1'] + widths['chg-2']}} className="data-table weld-table" aria-label={`${showDeleted ? 'Deleted welds' : 'Welds'} of ${str(iso.isoNo)}`}>
+      <colgroup>{LISL_COLUMNS.map(column => <col key={column.key} style={column.key === 'chg-1' || column.key === 'chg-2' ? {width: widths[column.key]} : undefined} className={`weld-col-${column.key}`}/>)}<col className="weld-col-select"/></colgroup>
       <thead><tr>{LISL_COLUMNS.map(column => <th key={column.key} scope="col" title={column.title}>{column.label}</th>)}<th scope="col" className="select-cell"><input type="checkbox" aria-label="Check all unlocked welds" disabled={showDeleted} checked={unlocked.length > 0 && unlocked.every(weld => selected.includes(weld.id))} ref={input => { if (input) input.indeterminate = unlocked.some(weld => selected.includes(weld.id)) && !unlocked.every(weld => selected.includes(weld.id)); }} onChange={event => setSelected(current => event.target.checked ? [...new Set([...current, ...unlocked.map(weld => weld.id)])] : current.filter(id => !unlocked.some(weld => weld.id === id)))}/></th></tr></thead>
       <tbody>{listed.map(weld => {
         const lock = locks.get(weld.id)!, ndt = ndtLocks.get(weld.id)!, type = data.types.get(str(weld.typeId)), stamps = welderStamps(weldersOf(weld)), stamper = data.stampers.get(str(weld.stampedBy));
@@ -821,7 +839,7 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
           {HEAT_TYPES.map(heat => <td key={heat}><InspectionCell weld={weld} kind="PWHT" heat={heat}/></td>)}
           {sideCells(weld, 1)}{sideCells(weld, 2)}
           <td>{wps ? <span className="weld-clamp" title={wps}>{wps}</span> : <span className="muted">{LISL_EMPTY}</span>}</td>
-          <td className="tabular weld-wrap">{weldDiameterText(weld, data.diameters.get(str(weld.diameterId))) || <span className="muted">{LISL_EMPTY}</span>}</td>
+          <td className="tabular weld-charge-number">{weldDiameterText(weld, data.diameters.get(str(weld.diameterId))) || <span className="muted">{LISL_EMPTY}</span>}</td>
           <td className="weld-wrap">{!showDeleted && !readOnly && !specialWeldHidden(nonWeldCode(weld.weldNo), 'edit').has('spoolId')
             ? <button type="button" className="record-link weld-spool-link" aria-label={`Edit spool for weld ${str(weld.weldNo)}`} onClick={() => setSpoolWeld(weld)}>{spoolDisplay}</button>
             : spoolDisplay}</td>
@@ -846,7 +864,17 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
     {restoring && <BringBackDialog weld={restoring} onClose={() => setRestoring(null)} onBack={() => { if (!stayInDeletedView(data.deleted.filter(row => row.id !== restoring.id).length)) setShowDeleted(false); }}/>}
     {inspection && <inspection.Dialog isoId={str(iso.id)} weldIds={checked.map(weld => weld.id)} onClose={() => setInspection(null)}/>}
   </section>;
-  return <>{layout({ menu, addWeld, panel })}</>;
+  return <>{layout({ menu, addWeld, panel })}
+    {confirmation && <Modal title="Confirm weld diameter" subtitle={`Weld ${confirmation.weld.weldNo} · Charge number ${confirmation.side}`} onClose={() => setConfirmation(null)}>
+      <div className="modal-body"><p>Select the diameter of this weld. The certificate stays unchanged.</p>
+        <div className="weld-default-diameter">{confirmation.choices.map(size => {
+          const permitted = sizes.some(item => !item.disabled && diameterRowSize(data.diameters.get(item.value)) === size);
+          return <button key={size} className="btn" type="button" disabled={!permitted} onClick={() => void updateCharge(confirmation.weld, confirmation.side, confirmation.value, size)}>
+            {sizeText(size)}{!permitted && ' (unavailable)'}</button>;
+        })}</div>
+      </div><div className="modal-footer"><button className="btn" onClick={() => setConfirmation(null)}>Cancel</button></div>
+    </Modal>}
+  </>;
 }
 
 /**

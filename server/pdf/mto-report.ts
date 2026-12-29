@@ -12,7 +12,7 @@ import type { Row } from '../../shared/types.ts';
 /**
  * MTO report (MTO Pilot, isometric -> Materials -> Print): the material list of one isometric as
  * Group | Mat.no. | DIA | LBS/SCH | Description | Type | Qty. | UOM, for all operation phases (grouped by phase) or
- * for one, with the totals per unit of measure under the table.
+ * for one phase.
  */
 type Rows = Record<string, Row[]>;
 const text = (value: unknown) => String(value ?? '').trim();
@@ -48,24 +48,6 @@ export const MTO_COLUMNS: { header: string; width: number; align?: 'right' }[] =
 ];
 export const mtoRowCells = (line: MtoLine) => [line.group, line.materialNo, line.dia, line.lbs, line.description, line.phase, displayLength(line.quantity, line.uom, printedNumber(line.quantity)), line.uom];
 
-/** Totals per UOM as a small table block ("UOM | Lines | Total quantity"), kept together on one page. */
-function totalsBlock(totals: UomTotal[]): Block {
-  const ROW = 12, widths = [60, 50, 80], head = ['UOM', 'Lines', 'Total quantity'];
-  return {
-    height: () => ROW * (totals.length + 2) + 4,
-    draw(canvas, x, y) {
-      canvas.text('Totals per UOM', x, y, { size: 8, font: 'bold' });
-      const draw = (cells: string[], top: number, bold: boolean) => {
-        let left = x;
-        cells.forEach((cell, i) => { canvas.text(cell, i ? left + widths[i] - 4 : left + 3, top + 2, { size: 7, font: bold ? 'bold' : 'regular', align: i ? 'right' : 'left', maxWidth: widths[i] - 7 }); left += widths[i]; });
-        canvas.line(x, top + ROW, x + widths.reduce((a, b) => a + b, 0), top + ROW, { width: 0.4, color: GREY_LINE });
-      };
-      draw(head, y + ROW + 2, true);
-      totals.forEach((total, i) => draw([total.uom || '-', String(total.lines), displayLength(total.quantity, total.uom, printedNumber(total.quantity))], y + ROW * (i + 2) + 2, false));
-    },
-  };
-}
-
 export function mtoReportPdf(input: { model: MtoModel; generatedAt: Date }) {
   const { model } = input, iso = model.iso, project = model.project;
   const page: PageSetup = { size: 'A4', orientation: 'portrait', margins: { left: 24, right: 24 } };
@@ -79,7 +61,7 @@ export function mtoReportPdf(input: { model: MtoModel; generatedAt: Date }) {
       ], { columns: 3, size: 7.5, labelShare: 0.42 });
       const header: Block = stack([textBlock('MTO report', { size: 13, font: 'bold' }), spacer(5), box(grid, { fill: GREY_FILL, stroke: GREY_LINE, padding: 4 }), spacer(6)]);
       const table: TableSpec = { columns: MTO_COLUMNS.map(column => ({ header: column.header, width: column.width, align: column.align })), rows: model.lines.map(mtoRowCells), size: 7, headerSize: 7, fit: 'wrap', padding: 2.5 };
-      const after: Block[] = model.lines.length ? [totalsBlock(model.totals)] : [textBlock(model.phase ? `No materials in the phase ${model.phase.name}.` : 'No materials on this isometric.', { size: 8, font: 'italic' })];
+      const after: Block[] = model.lines.length ? [] : [textBlock(model.phase ? `No materials in the phase ${model.phase.name}.` : 'No materials on this isometric.', { size: 8, font: 'italic' })];
       return { header, table, after };
     },
   });

@@ -36,7 +36,7 @@
 /* Welder stamps: one stamp never breaks inside; several wrap between stamps. */
 .weld-table .weld-stamps { overflow-wrap: normal; }
 .weld-table .weld-stamp { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.weld-table .weld-wrap { overflow-wrap: anywhere; }
+.weld-table .weld-charge-number { white-space: nowrap; overflow-wrap: normal; }
 .weld-clamp { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .weld-table .weld-material.existing, .weld-table .weld-material.connected { color: var(--muted); font-weight: 600; letter-spacing: .02em; }
 .weld-table .weld-options { white-space: nowrap; }

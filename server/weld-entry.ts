@@ -144,7 +144,7 @@ export function assertWeldEntry(store: Store, input: Values, existing?: Row, mod
   }
   // Dia. against the chosen certificates (with the Default diameter choice when the two differ).
   if ((mode === 'form' || mode === 'record') && changed(input, existing, ['weldNo', 'lengthMode', 'diameterId', 'chargeNo1', 'chargeNo2', 'certificate1Id', 'certificate2Id', 'defaultDiameter'])) {
-    for (const [name, message] of Object.entries(diameterErrors(merged, { certificates: new Map(store.list('certifications', true).map(row => [row.id, row])), diameters: new Map(store.list('diameters', true).map(row => [row.id, row])) }))) errors[name] ??= message;
+    for (const [name, message] of Object.entries(diameterErrors(merged, { originalDiameterId: merged.diameterId === existing?.diameterId || input.defaultDiameter ? existing?.diameterId : undefined, certificates: new Map(store.list('certifications', true).map(row => [row.id, row])), diameters: new Map(store.list('diameters', true).map(row => [row.id, row])) }))) errors[name] ??= message;
   }
   if (!Object.keys(errors).length) return;
   // Mass edit answers a certificate that is not both Controlled and Accepted with the form's sentence (the mass edit route names the weld).

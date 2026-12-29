@@ -295,14 +295,14 @@ test('Dia. must equal the diameter of the chosen charges, with a Default diamete
   assert.deepEqual(errors({ certificate1Id: 'c-half', chargeNo1: 'H', diameterId: 'four' }), { diameterId: 'Dia. must equal the diameter of charge 1/2 (0.5).' });
   assert.deepEqual(errors({ certificate1Id: 'c-half', chargeNo1: 'H', diameterId: 'half' }), {});
   assert.deepEqual(errors({ certificate1Id: 'c-half', chargeNo1: 'H' }), { diameterId: 'Dia. must be chosen and match the diameter of charge 1/2 (0.5).' });
-  assert.deepEqual(errors({ certificate1Id: 'c-red', chargeNo1: 'R', diameterId: 'two' }), {}, 'a reducer allows both ends');
+  assert.deepEqual(errors({ certificate1Id: 'c-red', chargeNo1: 'R', diameterId: 'two', defaultDiameter: '2' }), {}, 'a reducer allows both ends');
   assert.deepEqual(errors({ certificate1Id: 'c-old', chargeNo1: 'O', diameterId: 'two' }), { diameterId: 'Dia. must equal the diameter of charge 1/2 (1.5).' }, 'an older certificate is read from its diameter text');
   // Two charges without a common size: the Default diameter decides.
   assert.deepEqual(errors({ certificate1Id: 'c-two', chargeNo1: 'A', certificate2Id: 'c-four', chargeNo2: 'B', diameterId: 'two' }), { diameterId: DIAMETER_MESSAGES.pick });
   assert.equal(weldDiameterCheck({ certificate1Id: 'c-two', chargeNo1: 'A', certificate2Id: 'c-four', chargeNo2: 'B' }, context).choices.join(','), '2,4');
   assert.deepEqual(errors({ certificate1Id: 'c-two', chargeNo1: 'A', certificate2Id: 'c-four', chargeNo2: 'B', diameterId: 'two', defaultDiameter: '2' }), {});
   assert.deepEqual(errors({ certificate1Id: 'c-two', chargeNo1: 'A', certificate2Id: 'c-four', chargeNo2: 'B', diameterId: 'two', defaultDiameter: '4' }), { diameterId: 'Dia. must equal the diameter of charge 1/2 (4).' });
-  assert.deepEqual(errors({ certificate1Id: 'c-two', chargeNo1: 'A', certificate2Id: 'c-red', chargeNo2: 'B', diameterId: 'two' }), {}, 'a shared size needs no choice');
+  assert.deepEqual(errors({ certificate1Id: 'c-two', chargeNo1: 'A', certificate2Id: 'c-red', chargeNo2: 'B', diameterId: 'two' }), { diameterId: DIAMETER_MESSAGES.pick }, 'confirm the end even when one size is shared');
   // Not checked: a special number, an explicit length, no certificate (EXISTING, CONN ISO, placeholders).
   assert.deepEqual(errors({ weldNo: 'E01', certificate1Id: 'c-half', chargeNo1: 'H', diameterId: 'four' }), {});
   assert.deepEqual(errors({ lengthMode: 'Length in mm', certificate1Id: 'c-half', chargeNo1: 'H' }), {});
@@ -1307,4 +1307,17 @@ test('LISL after Add 16 then 15 uses number order and the matching neighbours', 
   assert.equal(insertionIndex(sorted,'11'),1);
   assert.equal(insertionIndex(sorted,'17'),3);
   assert.equal(insertionIndex(sorted,'1'),0);
+});
+
+test('an approved 3x2 fitting can be used on two welds without changing the certificate', async t => {
+  const f = await fixture(t);
+  const cert = f.store.create('certifications',{siteId:'site-river', name:'RED', chargeNo:'R3-2', allProjects:true, controlled:true, accepted:true, diameterId:'chart-dn-80x50'});
+  const data = {isoId:'iso-5',weldNo:'W081',chargeNo1:'R3-2',certificate1Id:cert.id,diameterId:'diameter-6'};
+  assert.equal((await f.act('save-weld',data)).status,422);
+  const first = await f.act('save-weld',{...data,defaultDiameter:'2'});
+  assert.equal(first.status,201,JSON.stringify(first.body));
+  const second = await f.act('save-weld',{...data,weldNo:'W082',diameterId:'nps-dn-80',defaultDiameter:'3'});
+  assert.equal(second.status,201,JSON.stringify(second.body));
+  assert.equal(f.store.get('diameters',second.body.record.diameterId).sizeinch,3);
+  assert.equal(f.store.get('certifications',cert.id).diameter,'3x2"');
 });

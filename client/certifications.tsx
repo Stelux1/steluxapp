@@ -77,7 +77,7 @@ export function CertificationEditor({ record, onClose }: { record?: Row; onClose
     if (relation) initial.projectIds = record ? relationIds(rows, relation, record.id) : [];
     return initial;
   });
-  const diameters = useDiameterOptions(true, values.diameterId);
+  const diameters = useDiameterOptions(true, values.diameterId, true);
   const chosenMaterial = materials.find(row => row.id === values.materialId) || (rows.materials || []).find(row => row.id === values.materialId);
   const [materialText, setMaterialText] = useState(() => chosenMaterial ? materialOption(chosenMaterial) : '');
   // Edit: the stored Material No is shown read-only until Change is chosen (a certificate without a material shows the search field).

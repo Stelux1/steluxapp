@@ -418,3 +418,18 @@ test('A certificate takes a PDF only: an image or another document is refused, a
   assert.equal(f.store.list('attachments', true).length, before, 'nothing is stored');
   assert.equal((await f.upload(f.admin, 'certificate-1', 'mill.PDF', '%PDF-1.4 mill')).status, 201);
 });
+
+test('certificate saves and reuses both ends of a 3x2 fitting from the project chart', async t => {
+  const f = await fixture(t);
+  for (const chargeNo of ['RED1','RED2']) {
+    const response = await f.admin.request('/records/certifications', {method:'POST', data:{
+      siteId:'site-north', chargeNo, certType:'3.1', diameterId:'chart-dn-80x50', materialPartId:'part-0',
+      materialTypeId:'material-type-a106b', schedule:'40', wallThickness:'3.91', allProjects:true
+    }});
+    assert.equal(response.status,201,await response.clone().text());
+    const record = (await json(response)).record;
+    assert.equal(record.diameter,'3x2"');
+    assert.equal(f.store.get('diameters',record.diameterId).diameter,'3x2"');
+  }
+  assert.equal(f.store.list('diameters').filter(row=>row.diameter==='3x2"').length,1);
+});

@@ -1,5 +1,5 @@
-import { BASIC_TYPES, nps } from '../shared/weld-standards.ts';
-import { DIAMETER_CHART } from '../shared/diameter-standard.ts';
+import { BASIC_TYPES } from '../shared/weld-standards.ts';
+import { diameterList } from '../shared/diameter-list.ts';
 import { compareSpoolNames } from '../shared/spool-catalog.ts';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CertificationIndexButton } from './pdf-certification-button.tsx';
@@ -146,7 +146,7 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
   if (standard && !manageCatalog) {
     const diameter = resourceKey === 'diameters';
     const headers = diameter ? ['NPS (inch)','DN','OD (mm)'] : ['Weld Type','Description','Shop/Field'];
-    const lines = diameter ? DIAMETER_CHART.map(size => [nps(size),size.dn,size.od]) : BASIC_TYPES.map(type => [type.code,type.name,type.location]);
+    const lines = diameter ? diameterList : BASIC_TYPES.map(type => [type.code,type.name,type.location]);
     return <div className="page records-page"><div className="page-heading"><h1>{def.title}</h1>
       <button className="btn" onClick={() => setManageCatalog(true)}>All catalog records</button></div>
       <div className="panel"><TableScroll><table className="data-table"><thead><tr>{headers.map(title => <th key={title}>{title}</th>)}</tr></thead>

@@ -1,4 +1,4 @@
-import { standardDiameters } from '../shared/weld-standards.ts';
+import { diameterChoices, standardDiameters } from '../shared/weld-standards.ts';
 import { AppError } from './store.ts';
 import { CATALOG_SITES, enabledOnSite } from '../shared/weld-catalogs.ts';
 import { DIAMETER_CHART, DIAMETER_STANDARDS, chartRecord, diameterStandard, type DiameterStandard } from '../shared/diameter-standard.ts';
@@ -60,7 +60,16 @@ export const diametersOnSite = (store: Store, siteId: string): Row[] => {
 };
 
 /** The client can request only a known NPS. Recheck site availability inside the weld transaction. */
-export function resolveNps(store: Store, input: Record<string, unknown>, site?: Row) {
+export function resolveNps(store: Store, input: Record<string, unknown>, site?: Row, fittings = false) {
+  if (store.hostedRules && site && String(input.diameterId).startsWith('chart-dn-')) {
+    const all = store.list('diameters');
+    const requested = diameterChoices([], [], site, fittings).find(row => row.id === input.diameterId);
+    const row = requested && diameterChoices(all, diametersOnSite(store,site.id), site, fittings).find(row => row.diameter === requested.diameter);
+    if (!row) throw new AppError(422, 'This diameter is unavailable on this site.');
+    const { diameter, sorting, size, sizeinch, outline } = row;
+    input.diameterId = row._version ? row.id : store.create('diameters', { diameter, sorting, ...(size ? {size,sizeinch,outline} : {}) }, SYSTEM).id;
+    return;
+  }
   if (!store.hostedRules || !site || !String(input.diameterId).startsWith('nps-dn-')) return;
   const index = DIAMETER_CHART.findIndex(size => 'nps-dn-' + size.dn === input.diameterId);
   if (index < 0) return;
