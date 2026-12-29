@@ -450,3 +450,20 @@ test('ISO Book chooses numeric Rev 10 over a later uploaded Rev 2', async t => {
   const { all } = await texts(await f.book(f.admin,{isoIds:['iso-1'],parts:['isometric']}));
   assert.ok(all.includes('Rev. 10') && all.includes('SHEET10-1') && !all.includes('SHEET2-1'));
 });
+
+test('standalone MTO prints ISO materials without cover and filters by phase ID in Weld Core', async t => {
+  const f = await fixture(t);
+  const listing = await f.parts(f.admin,'iso-1');
+  assert.ok(listing.parts.some(p => p.key === 'mto-phase:phase-0' && p.available));
+  const standalone = (key: string) => f.admin.request('/iso-book/preview.pdf?isoId=iso-1&standalone=1&parts=' + key, {pilot:'weld'});
+  const shop = await texts(await standalone('mto-phase:phase-0'));
+  assert.equal(shop.pages.length,1);
+  assert.match(shop.all.join(' '),/Shop/);
+  assert.doesNotMatch(shop.all.join(' '),/Files not included|ISO Book|Support Shop|Field/);
+  const all = await texts(await standalone('mto-all'));
+  assert.match(all.all.join(' '),/Shop/);
+  const split = await texts(await standalone('mto-report'));
+  assert.match(split.all.join(' '),/Shop/);
+  assert.doesNotMatch(split.all.join(' '),/Files not included/);
+  assert.equal((await standalone('mto-all&parts=mto-report')).status,422);
+});

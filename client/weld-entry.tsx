@@ -19,7 +19,7 @@ import { isAdministrator } from '../shared/permissions.ts';
 import { menuGroups } from '../shared/iso-pages.ts';
 import { nonWeldCode } from '../shared/weld-codes.ts';
 import {
-  WELDERS, diameterOptionValue, diameterOptions, certificateErrors, certificatesForProject, inlineChargeSelection, chargeSelection, chargeValue, lockContext, locationTooltip, missingMandatoryFields, neighbourOf, orderedWelds,
+  WELDERS, diameterOptionValue, diameterOptions, certificateErrors, certificatesForProject, inlineChargeReason, inlineChargeSelection, chargeSelection, chargeValue, lockContext, locationTooltip, missingMandatoryFields, neighbourOf, orderedWelds,
   planWeldRange, sideSummary, typeAbbreviation, weldDiameterText, weldLocation, weldLock, WELD_ENTRY_FIELDS,
   MASS_EDIT_CLEAR_LABEL, MASS_EDIT_COLUMNS, MASS_EDIT_DATES, MASS_EDIT_DATE_HINT, MASS_EDIT_DIAMETER, MASS_EDIT_FLAGS_LABELS, MASS_EDIT_SECTIONS, MASS_EDIT_SELECT_NOTHING,
   LISL_EMPTY, STAMP_NONE, weldBringBackQuestion, weldDeleteQuestion, WELD_BRING_BACK_WORDING, deletedViewEmpty, stayInDeletedView, WELD_DELETE_WORDING, WELD_OPTIONS_MENU, sideCellTexts, stampOptionLabel,
@@ -77,7 +77,9 @@ function useWeldData(iso: Row) {
     const site = rows.sites?.find(row => row.id === project?.siteId) ?? allRows.sites?.find(row => row.id === project?.siteId);
     const byId = (key: string) => new Map((rows[key] || []).map(row => [row.id, row]));
     const certificates = rows.certifications || [];
-    const offered = project && projectCertificates(site) ? certificatesForProject(certificates, project.id, { links: rows.certificate_projects || [] }) : activeRows(rows, 'certifications');
+    const offered = (project && projectCertificates(site) ? certificatesForProject(certificates, project.id, { links: rows.certificate_projects || [] }) : activeRows(rows, 'certifications'))
+      .filter(cert => !/^certificate-[123]$/.test(cert.id) || !project?.siteId || cert.siteId === project.siteId ||
+        rows.certificate_projects?.some(link => !link._archived && link.certificateId === cert.id && link.projectId === project.id));
     const lookups = { diameters: byId('diameters'), materialTypes: byId('material_types'), materialParts: byId('material_parts'), materials: byId('materials') };
     const catalog = activeRows(rows,'diameters');
     for (const row of standardDiameters(catalog,enabledOptions('diameters',catalog,site?.id,rows),site)) lookups.diameters.set(row.id,row);
@@ -753,7 +755,12 @@ function WeldTable({ iso, pageItem, layout }: WeldsPanelProps) {
           onChange={event => void updateCharge(weld, side, event.target.value)}>
           <option value="">-------</option>
           {chargeOptions(data, str(weld[`certificate${side}Id`]), 'edit', diameterRowSize(data.diameters.get(str(weld.diameterId))), offered)
-            .map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+            .map(option => {
+              const cert = data.certs.get(option.value);
+              const reason = cert && option.value !== chargeValue(weld, side)
+                ? inlineChargeReason(weld, side, cert, { certificates: data.certs, diameters: data.diameters }) : '';
+              return <option key={option.value} value={option.value} disabled={option.disabled || !!reason}>{option.label}{reason && ' — ' + reason}</option>;
+            })}
         </select>
       </span> : text.charge}</td><td className={`weld-material ${summary.kind}`}><span className="weld-clamp" title={text.material}>{text.material}</span></td></>;
   };

@@ -217,6 +217,10 @@ export function partFiles(plan: PartPlan, context: BookContext, iso: Row): Row[]
 export function partState(plan: PartPlan, context: BookContext, iso: Row): PartState {
   // The ISO Book is standard (client change list 22.11.2026): no setting of the main project removes a part any more.
   if (['weld-labels', 'report-weld-labels', 'weld-cards'].includes(plan.key) && !weldsOf(context.rows, iso).length) return { available: false, reason: plan.missing, generators: [], files: [] };
+  if (plan.key.startsWith('mto-phase:') && !(context.rows.iso_materials || []).some(row =>
+    !row._archived && row.isoId === iso.id && row.phaseId === plan.key.slice('mto-phase:'.length))) {
+    return { available: false, reason: 'No materials of this type on this isometric.', generators: [], files: [] };
+  }
   const permitted = plan.generators.filter(definition => [context.user, ...(context.alsoUsers || [])].some(account => canDocument(account, definition)));
   // A document of its own record contributes only when the isometric has such a record (a request, a release, a pick list).
   const printable = permitted.filter(definition => definition.scope !== 'scoped' || !definition.bookRuns || definition.bookRuns(context.rows, iso).length > 0);

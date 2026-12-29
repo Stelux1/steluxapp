@@ -155,7 +155,14 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
   const plansOf = (environments: BookEnvironment[]) => {
     const names = new Map<string, Row>();
     for (const environment of environments) for (const row of environment.rows.attachment_names || []) if (!names.has(row.id)) names.set(row.id, row);
-    return bookPlans(PDF_DOCUMENTS, [...names.values()]);
+    const phases = new Map<string, string>();
+    for (const env of environments) for (const phase of env.rows.operation_phases || []) {
+      if (!phase._archived && phase.name) phases.set(phase.id, String(phase.name));
+    }
+    return bookPlans(PDF_DOCUMENTS, [...names.values()]).flatMap(plan => plan.key !== 'mto-report' ? [plan] : [
+      plan, { ...plan, key: 'mto-all', label: 'MTO All' },
+      ...Array.from(phases, ([id,name]) => ({ ...plan, key: 'mto-phase:' + id, label: 'MTO – ' + name })),
+    ]);
   };
 
   app.get('/api/iso-book/parts', (req, res) => {
@@ -176,7 +183,9 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
     if (!enabled) throw new AppError(404, 'This resource could not be found.');
     const refusal = bookRequestError(body);
     if (refusal) throw new AppError(422, refusal);
-    const request = { grouping: 'by-isometric', ...(body as Record<string,unknown>) } as BookRequest & { rotatePrint?: boolean };
+    const request = { grouping: 'by-isometric', ...(body as Record<string,unknown>) } as BookRequest & { rotatePrint?: boolean; standalone?: boolean };
+    const standalone = inline && request.standalone === true;
+    if (standalone && (request.parts.length !== 1 || request.isoIds.length !== 1)) throw new AppError(422, 'Select one report.');
     const isometrics = isometricsOf(req, request.isoIds), now = new Date(), environment = environmentFor(req, now);
     const plans = plansOf(isometrics.map(environment)), chosen = new Set(request.parts);
     for (const key of chosen) if (!plans.some(plan => plan.key === key)) throw new AppError(422, 'One of the chosen parts does not exist.');
@@ -212,20 +221,21 @@ export function registerIsoBookRoutes({ app, store, documents, availability, acc
     } else {
       for (const iso of isometrics) {
         const skipped: SkippedFile[] = [], chunks = await collectChunks(environment(iso), selected, iso, budget, skipped);
-        await appendBook(out, font, { cover: coverFor([iso]), chunks, skipped, now, rotatePrint: request.rotatePrint !== false }, budget);
+        if (standalone && !chunks.length) throw new AppError(422, skipped[0]?.reason || 'Report unavailable.');
+        await appendBook(out, font, { cover: standalone ? null : coverFor([iso]), chunks, skipped, now, rotatePrint: request.rotatePrint !== false }, budget);
       }
     }
     if (!out.getPageCount()) throw new AppError(422, 'None of the chosen parts could be included in the book.');
     const bytes = await out.save();
     const isoName = String(isometrics[0].isoNo || 'iso').replace(/[^A-Za-z0-9._ -]+/g, '-').trim();
-    const fileName = `ISO Book ${isometrics.length === 1 ? isoName : isometrics.length + ' isometrics'}.pdf`;
+    const fileName = standalone ? selected[0].label.replace(/[^A-Za-z0-9._ -]+/g, '-') + ' ' + isoName + '.pdf' : `ISO Book ${isometrics.length === 1 ? isoName : isometrics.length + ' isometrics'}.pdf`;
     await stream(res, bytes, fileName, out.getPageCount(), inline);
   };
   app.post('/api/iso-book', (req,res) => generate(req,res,req.body,false));
   // Native PDF viewers use the HTTP filename when the user clicks Save.
   app.get('/api/iso-book/preview.pdf', (req,res) => {
     const parts = typeof req.query.parts === 'string' ? [req.query.parts] : req.query.parts;
-    return generate(req,res,{isoIds:[req.query.isoId],parts,rotatePrint:req.query.rotatePrint !== '0'},true);
+    return generate(req,res,{isoIds:[req.query.isoId],parts,standalone:req.query.standalone === '1',rotatePrint:req.query.rotatePrint !== '0'},true);
   });
 }
 

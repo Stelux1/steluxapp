@@ -104,8 +104,9 @@ function phasesOf(environment: BookEnvironment, iso: Row): { id: string; name: s
 export function bookRunsOf(environment: BookEnvironment, plan: PartPlan, definition: AnyPdfDefinition, iso: Row): BookRun[] {
   if (definition.scope === 'project') return [{ suffix: '', query: { projectId: String(iso.projectId ?? '') } }];
   if (definition.scope === 'scoped' && definition.bookRuns) return definition.bookRuns(environment.rows, iso);
+  if (plan.key.startsWith('mto-phase:')) return [{ suffix: '', query: { isoId: iso.id, phase: plan.key.slice('mto-phase:'.length) } }];
   const phases = plan.key === 'mto-report' ? phasesOf(environment, iso) : [];
-  return phases.length ? phases.map(phase => ({ suffix: phase.name ? ` - ${phase.name}` : '', query: { isoId: iso.id, phaseId: phase.id, phase: phase.name } })) : [{ suffix: '', query: { isoId: iso.id } }];
+  return phases.length ? phases.map(phase => ({ suffix: phase.name ? ` - ${phase.name}` : '', query: { isoId: iso.id, phaseId: phase.id, phase: phase.id } })) : [{ suffix: '', query: { isoId: iso.id } }];
 }
 
 /**

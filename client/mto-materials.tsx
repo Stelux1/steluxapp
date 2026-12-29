@@ -402,7 +402,7 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
     <QuantityInput value={quantity} change={setQuantity} error={fields.quantity}/>
     <Choice label="UOM" value={uom} onChange={setUnit} options={units.map(value => ({value,label:value}))} empty="Catalog default" error={fields.uom}/>
     <Choice label="Type (Shop / Field)" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
-    <Choice label="Revision" value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
+    <Choice label="Revision" hint="ISO drawing revision. Defaults to the latest revision of this isometric." value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     {typeFilter && catalogGrade && typeFilter !== catalogGrade && <small className="full-width" role="status">Catalog grade: {catalogGrade}. This ISO line will use {typeFilter}.</small>}
     {selected && unit === unitOf(selected.uom) && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
       <StockComparison available={Math.max(0,inventory.get(site+'|catalog:'+materialId) || 0)}
@@ -430,7 +430,7 @@ function AddCustomMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) 
     {input('price', 'Price', { type: 'number' })}
     <QuantityInput value={str('quantity')} change={set('quantity')} error={fields.quantity}/>
     {uoms.length ? <Choice label="UOM" value={str('uom')} onChange={set('uom')} options={uoms.map(value => ({ value, label: value }))} empty={null} error={fields.uom}/> : input('uom', 'UOM')}
-    <Choice label="Revision" value={str('revisionId')} onChange={set('revisionId')} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
+    <Choice label="Revision" hint="ISO drawing revision. Defaults to the latest revision of this isometric." value={str('revisionId')} onChange={set('revisionId')} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     <ChargeNumber value={str('chargeNo')} onChange={set('chargeNo')} options={charges} term={chargeTerm} onAutoFill={() => setChargeTerm(str('materialNo'))}/>
     <div className="full-width">{input('description', 'Material description', { required: true })}</div>
     <small className="full-width">This material will also be saved in the project Material database for reuse.</small>

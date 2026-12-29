@@ -894,3 +894,14 @@ export function inlineChargeSelection(weld: Values, value: string, side: 1 | 2, 
 }
 /** The select value of a side: certificate id, EXISTING / CONN ISO, or empty. */
 export const chargeValue = (weld: Values, side: 1 | 2) => isSideValue(weld[`chargeNo${side}`]) ? text(weld[`chargeNo${side}`]) : text(weld[`certificate${side}Id`]);
+
+/** Explain the same checks as save-weld before an inline LISL selection. */
+export function inlineChargeReason(weld: Values, side: 1 | 2, certificate: Values, context: DiameterContext) {
+  const missing = ['controlled','accepted'].filter(key => certificate[key] !== true);
+  if (missing.length) return 'Needs ' + missing.map(key => key === 'controlled' ? 'Controlled' : 'Accepted').join(' + ');
+  const check = weldDiameterCheck({
+    ...weld, [`certificate${side}Id`]: certificate.id, [`chargeNo${side}`]: certificate.chargeNo,
+    diameterId: weld.diameterId || certificate.diameterId,
+  }, context);
+  return check.ok ? '' : check.reason === 'pick' ? 'Choose default diameter in Edit weld' : 'Diameter mismatch';
+}

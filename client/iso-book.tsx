@@ -45,7 +45,9 @@ export function IsoBookDialog({ isos, choose = false, grouping: initialGrouping 
       setPartsResult({ requestKey, listing: result });
       // Initially select every available part. Keep the user's selection on later requests.
       const available = new Set(result.parts.filter(part => part.available).map(part => part.key));
-      setChecked(old => initial ? available : new Set([...old].filter(part => available.has(part))));
+      // The combined list already includes each phase. Extra copies are opt-in.
+      const defaults = new Set([...available].filter(key => !key.startsWith('mto-phase:') && key !== 'mto-report'));
+      setChecked(old => initial ? defaults : new Set([...old].filter(part => available.has(part))));
     }).catch(failure => {
       if (live) setPartsResult({ requestKey, listing: null, error: failure instanceof ApiError ? failure.message : 'The parts of the book could not be loaded.' });
     });

@@ -1,9 +1,10 @@
 import { previewPdf } from './pdf-preview.ts';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { ChevronDown, ExternalLink, FileText, Loader2 } from 'lucide-react';
 import { LISL_TYPES } from '../shared/pdf-lisl.ts';
 import type { Row } from '../shared/types.ts';
-import { apiBlob, apiUrl } from './api.ts';
+import type { BookPartsResponse } from '../shared/iso-book.ts';
+import { api, apiBlob, apiUrl } from './api.ts';
 import { Dropdown, Modal } from './components.tsx';
 import { useWorkspace } from './context.tsx';
 import { usePilot } from './pilot.tsx';
@@ -51,14 +52,33 @@ export function pdfQuery(item: PdfMenuItem, isoId: string, values: PdfValues) {
   return query;
 }
 
+// Mounted only while the menu is open. Use the same scoped part list and access checks as ISO Book.
+function StandaloneReports({ iso, existing }: { iso: Row; existing: PdfMenuItem[] }) {
+  const [result, setResult] = useState<BookPartsResponse | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    api<BookPartsResponse>('/iso-book/parts?isoIds=' + encodeURIComponent(iso.id))
+      .then(data => { if (active) setResult(data); }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [iso.id]);
+  if (!result) return <button disabled>{failed ? 'Could not load reports' : 'Loading reports…'}</button>;
+  return <>{result.parts.filter(part => !existing.some(item => (item.key === 'weld-labels' ? 'report-weld-labels' : item.key) === part.key || 'lisl:' + item.key === part.key))
+    .filter(part => part.available || part.key.startsWith('mto-phase:') && part.reason?.startsWith('No materials'))
+    .map(part => <button key={part.key} disabled={!part.available} title={part.reason} onClick={() => {
+      const query = new URLSearchParams({ isoId: iso.id, parts: part.key, standalone: '1', rotatePrint: '0' });
+      window.open(apiUrl('/iso-book/preview.pdf?' + query), '_blank', 'noopener');
+    }}>{part.label}{!part.available && ' (no materials)'}</button>)}</>;
+}
+
 /** "Reports" menu of the isometric page (Weld Pilot): opens a small options dialog, then generates the PDF. */
 export function PdfReportsMenu({ iso }: { iso: Row }) {
   const { canReadReport } = useWorkspace(); const pilot = usePilot();
   const [item, setItem] = useState<PdfMenuItem | null>(null), [book, setBook] = useState(false);
   const items = pdfEntries(pilot?.pilot.key, 'isometric').filter(entry => canReadReport(entry.report));
-  if (pilot?.pilot.key !== 'weld') return null;
+  if (pilot?.pilot.key !== 'weld' && pilot?.pilot.key !== 'mto') return null;
   return <>
-    <Dropdown label="Reports" trigger={<span className="btn"><FileText size={15}/>Reports<ChevronDown size={15}/></span>}>{items.filter(entry => !entry.extra).map(entry => <button key={entry.key} onClick={() => setItem(entry)}>{entry.label}</button>)}<button onClick={() => setBook(true)}>ISO Book</button>{items.filter(entry => entry.extra).map(entry => <button key={entry.key} onClick={() => setItem(entry)}>{entry.label}</button>)}</Dropdown>
+    <Dropdown label="Reports" trigger={<span className="btn"><FileText size={15}/>Reports<ChevronDown size={15}/></span>}>{items.filter(entry => !entry.extra).map(entry => <button key={entry.key} onClick={() => setItem(entry)}>{entry.label}</button>)}<button onClick={() => setBook(true)}>ISO Book</button>{items.filter(entry => entry.extra).map(entry => <button key={entry.key} onClick={() => setItem(entry)}>{entry.label}</button>)}<StandaloneReports key={iso.id} iso={iso} existing={items}/></Dropdown>
     {item && <PdfDialog item={item} iso={iso} onClose={() => setItem(null)}/>}
     {book && <IsoBookDialog isos={[iso]} onClose={() => setBook(false)}/>}
   </>;
