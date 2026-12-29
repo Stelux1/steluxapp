@@ -10,7 +10,7 @@ import { RESOURCE_MAP } from './catalog.ts';
 import { activeRows, useWorkspace } from './context.tsx';
 import { ApiError, api, apiUrl, formatDate, formatNumber, post } from './api.ts';
 import { HOME_LOCATION, LINKED_TO_SITE, materialFormFields, materialSiteIds, materialsOnSite } from '../shared/material-sites.ts';
-import { DEFAULT_UOM, MASS_EDIT_BLANK, MASS_EDIT_FIELDS, MASS_EDIT_HELP, MATERIAL_DEFAULT_SORT, MATERIAL_IMPORT_PATH, MATERIAL_PAGE_SIZE, MATERIAL_PAGE_SIZES, catalogOrder, massEditChanges, massEditRefusal, materialTypeLabel, phasesById, phasesByName, showingEntries, sortMaterials, uomByName } from '../shared/material-db.ts';
+import { materialGroupChoices, DEFAULT_UOM, MASS_EDIT_BLANK, MASS_EDIT_FIELDS, MASS_EDIT_HELP, MATERIAL_DEFAULT_SORT, MATERIAL_IMPORT_PATH, MATERIAL_PAGE_SIZE, MATERIAL_PAGE_SIZES, catalogOrder, massEditChanges, massEditRefusal, materialTypeLabel, phasesById, phasesByName, showingEntries, sortMaterials, uomByName } from '../shared/material-db.ts';
 import { Badge, Dropdown, EmptyState, FieldInput, Modal, SearchInput, TableScroll, FormError, selectPrompt } from './components.tsx';
 import { AttachmentCountBadge } from './iso-dialogs.tsx';
 import { MaterialQuantityLogDialog } from './material-quantity-log.tsx';
@@ -74,20 +74,21 @@ export function MaterialDatabase() {
       {!filtered.length && <EmptyState title={all.length ? 'No material matches your searches' : 'No materials yet'} description={all.length ? 'Change or clear the searches under the column headings.' : 'Add the first material or import them from Excel. They can then be added to isometrics.'}/>}
       <div className="table-footer"><span>{showingEntries(current * size + 1, current * size + shown.length, filtered.length)}{checked.length ? ` · ${checked.length} checked` : ''}</span><div><button className="btn small" disabled={!current} onClick={() => setPage(current - 1)}>Previous</button><span>{current + 1} / {pages}</span><button className="btn small" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button></div></div>
     </div>
-    {editor && <MaterialForm record={typeof editor === 'object' ? editor : undefined} onClose={() => setEditor(null)} onShow={materialNo => { setEditor(null); setSearch({ materialNo }); setPage(0); }}/>}
-    {bulk && <MassEditMaterials records={checked} onClose={done => { setBulk(false); if (done) setSelected([]); }}/>}
+    {editor && <MaterialForm materials={all} record={typeof editor === 'object' ? editor : undefined} onClose={() => setEditor(null)} onShow={materialNo => { setEditor(null); setSearch({ materialNo }); setPage(0); }}/>}
+    {bulk && <MassEditMaterials materials={all} records={checked} onClose={done => { setBulk(false); if (done) setSelected([]); }}/>}
     {deleting && <DeleteMaterial record={deleting} onClose={done => { setDeleting(null); if (done) setSelected(old => old.filter(id => id !== deleting.id)); }}/>}
   </div>;
 }
 
 /** Options of the UOM, Material part and Type of material selects of the material forms (reference order and wording). */
-function useMaterialOptions() {
+function useMaterialOptions(materials: Row[], current = '') {
   const { rows } = useWorkspace();
   return useMemo(() => ({
+    materialGroup: materialGroupChoices(materials, rows.material_parts || [], current),
     uomId: catalogOrder(rows.uoms).map(row => ({ value: row.id, label: text(row.name) })),
     partId: catalogOrder(rows.material_parts).map(row => ({ value: row.id, label: text(row.name) })),
     typeId: catalogOrder(rows.material_types).map(row => ({ value: row.id, label: materialTypeLabel(row) })),
-  }), [rows]) as Record<string, { value: string; label: string }[]>;
+  }), [rows, materials, current]) as Record<string, { value: string; label: string }[]>;
 }
 
 /**
@@ -111,12 +112,12 @@ function HomeLocation({ records, changes, onChange }: { records: Row[]; changes:
 }
 
 /** Add material / Edit material: the reference fields in the reference order; UOM starts at EA, part and type at their first option. */
-function MaterialForm({ record, onClose, onShow }: { record?: Row; onClose: () => void; onShow: (materialNo: string) => void }) {
+function MaterialForm({ materials, record, onClose, onShow }: { materials: Row[]; record?: Row; onClose: () => void; onShow: (materialNo: string) => void }) {
   const { rows, siteId, refresh, notify } = useWorkspace();
-  const def = RESOURCE_MAP.materials, options = useMaterialOptions();
+  const def = RESOURCE_MAP.materials, options = useMaterialOptions(materials, text(record?.materialGroup));
   const template = record && !record._version;
   const fields = materialFormFields(def.fields, record ? 'edit' : 'add');
-  const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries(fields.map(field => [field.name, record ? record[field.name] ?? '' : field.name === 'uomId' ? uomByName(activeRows(rows, 'uoms'), DEFAULT_UOM)?.id ?? '' : field.name in options ? options[field.name][0]?.value ?? '' : field.default ?? ''])));
+  const [values, setValues] = useState<Record<string, unknown>>(() => Object.fromEntries(fields.map(field => [field.name, record ? record[field.name] ?? '' : ['materialGroup','partId'].includes(field.name) ? '' : field.name === 'uomId' ? uomByName(activeRows(rows, 'uoms'), DEFAULT_UOM)?.id ?? '' : field.name in options ? options[field.name][0]?.value ?? '' : field.default ?? ''])));
   const [sites, setSites] = useState<Record<string, boolean>>({});
   const [error, setError] = useState(''), [problems, setProblems] = useState<Record<string, string>>({}), [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
@@ -145,15 +146,15 @@ function MaterialForm({ record, onClose, onShow }: { record?: Row; onClose: () =
     {template && <small className="full-width">Saving adds this material to the current main project. The standard catalog stays unchanged.</small>}
     {record && !template && <HomeLocation records={[record]} changes={sites} onChange={setSites}/>}
     {fields.map(field => field.name in options
-      ? <Choice key={field.name} label={field.label} value={text(values[field.name])} onChange={value => setValues(old => ({ ...old, [field.name]: value }))} options={options[field.name]} required={field.required} error={problems[field.name]}/>
+      ? <Choice key={field.name} label={field.name === 'partId' ? 'Certificate part' : field.label} value={text(values[field.name])} onChange={value => setValues(old => ({ ...old, [field.name]: value }))} options={options[field.name]} required={field.required} error={problems[field.name]}/>
       : <div key={field.name} className={field.name === 'description' ? 'full-width' : undefined}><FieldInput field={field} value={values[field.name]} onChange={value => setValues(old => ({ ...old, [field.name]: value }))} error={problems[field.name]}/></div>)}
   </Form>;
 }
 
 /** Mass edit materials: every field at once for the checked rows; an empty field keeps the stored values. */
-function MassEditMaterials({ records, onClose }: { records: Row[]; onClose: (done: boolean) => void }) {
+function MassEditMaterials({ materials, records, onClose }: { materials: Row[]; records: Row[]; onClose: (done: boolean) => void }) {
   const { refresh, notify } = useWorkspace();
-  const def = RESOURCE_MAP.materials, options = useMaterialOptions();
+  const def = RESOURCE_MAP.materials, options = useMaterialOptions(materials);
   const [values, setValues] = useState<Record<string, unknown>>({}), [sites, setSites] = useState<Record<string, boolean>>({}), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   async function submit(event: FormEvent) {
     event.preventDefault(); setError('');
@@ -172,7 +173,7 @@ function MassEditMaterials({ records, onClose }: { records: Row[]; onClose: (don
     <p className="field-hint full-width">{MASS_EDIT_HELP}</p>
     <HomeLocation records={records} changes={sites} onChange={setSites}/>
     {MASS_EDIT_FIELDS.map(name => { const field = def.fields.find(item => item.name === name)!; const set = (value: unknown) => setValues(old => ({ ...old, [name]: value }));
-      return name in options ? <Choice key={name} label={field.label} value={text(values[name])} onChange={set} options={options[name]} empty={MASS_EDIT_BLANK}/>
+      return name in options ? <Choice key={name} label={name === 'partId' ? 'Certificate part' : field.label} value={text(values[name])} onChange={set} options={options[name]} empty={MASS_EDIT_BLANK}/>
         : <div key={name} className={name === 'description' ? 'full-width' : undefined}><FieldInput field={{ ...field, required: false, default: undefined }} value={values[name] ?? ''} onChange={set}/></div>; })}
   </Form>;
 }
@@ -418,7 +419,7 @@ function AddCustomMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) 
   const [chargeTerm, setChargeTerm] = useState('');
   const set = (name: string) => (value: unknown) => setValues(old => ({ ...old, [name]: value }));
   const str = (name: string) => text(values[name]);
-  const siteMaterials = useSiteMaterials(iso), groups = [...new Set(siteMaterials.map(row => text(row.materialGroup)).filter(Boolean))].sort(byText);
+  const siteMaterials = useSiteMaterials(iso), groups = materialGroupChoices(siteMaterials, rows.material_parts || []).map(item => item.value);
   const charges = chargeNumberOptions(activeRows(rows, 'certifications').map(row => text(row.chargeNo)), chargeTerm);
   const input = (name: string, label: string, extra: Partial<{ required: boolean; type: 'text' | 'number'; step: number }> = {}) => <FieldInput field={{ name, label, type: extra.type || 'text', required: extra.required, step: extra.step, min: undefined }} value={values[name]} onChange={set(name)} error={fields[name]}/>;
   return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Enter a material that is not in the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit}

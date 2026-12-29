@@ -318,6 +318,11 @@ export function catalogResource(resource: Resource): Resource {
  */
 export const PILOT_HIDDEN_FIELDS: Record<string, Record<string, string[]>> = { weld: { spools: ['laydownId', 'serviceCompanyId'] } };
 export function pilotResource(resource: Resource, pilot: string | undefined): Resource {
+  if (pilot && resource.key === 'material_parts') {
+    return { ...resource, title: 'Material Group', singular: 'material group', wording: undefined,
+      description: 'Manage additional groups for the Material database.',
+      fields: resource.fields.map(field => field.name === 'name' ? { ...field, label: 'Group' } : field) };
+  }
   if (pilot && resource.key === 'material_types') {
     const columns = ['name','standardSystem'];
     return { ...resource, title:'Material Grades', singular:'material grade', wording:undefined,

@@ -206,3 +206,20 @@ export const TAKE_OVER_HELP = 'Creates catalog rows for unique materials that ar
 /** Preview rows of a take-over: every missing material ('iso') or those still on Order materials ('order'). */
 export const takeOverRows = (missing: MissingMaterial[], source: 'iso' | 'order'): ImportRowInput[] =>
   missing.filter(item => source === 'iso' || item.onOrder).map((item, index) => ({ rowNo: index + 1, values: item.values, source, origin: item.materialNo }));
+
+// Group names are stored as text. Keep their spelling for existing ISO filters;
+// partId is an independent reference used by welding certificates.
+export function materialGroupChoices(materials: Row[], parts: Row[], current = '') {
+  const groups = new Map<string, { value: string; label: string; count: number }>();
+  function add(name: string, fromMaterial = false) {
+    const key = name.trim().toLowerCase();
+    if (!key) return;
+    const item = groups.get(key) ?? { value: name, label: name.trim(), count: 0 };
+    if (fromMaterial) item.count++;
+    groups.set(key, item);
+  }
+  add(current);
+  for (const material of active(materials)) add(text(material.materialGroup), true);
+  for (const part of active(parts)) add(text(part.name));
+  return [...groups.values()].sort((a,b) => a.label.localeCompare(b.label, 'en', { numeric: true }));
+}

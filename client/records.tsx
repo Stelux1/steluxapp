@@ -11,6 +11,9 @@ import { materialName, requirementExecution, orderProjectIds } from '../shared/m
 import { RELATIONS,RELATION_RESOURCES,relationIds,availableWps } from './catalog.ts';
 import { ACTIONS } from './catalog.ts';
 import type { Row, Field, Resource, AuditEvent } from '../shared/types.ts';
+import { materialGroupChoices } from '../shared/material-db.ts';
+import { materialsOnSite } from '../shared/material-sites.ts';
+import { useStandardMaterials } from './standard-materials.ts';
 import { useWorkspace, activeRows } from './context.tsx';
 import { canChangeRights } from '../shared/permissions.ts';
 import { api, post, formatDate, formatNumber, apiUrl } from './api.ts';
@@ -63,6 +66,21 @@ function rowProject(key: string, row: Row, rows: Record<string, Row[]>): string 
   if (row.orderId) return String(rows.orders?.find(o => o.id === row.orderId)?.projectId || '');
   return '';
 }
+function DatabaseGroups() {
+  const { rows, siteId, allRows } = useWorkspace();
+  const materials = useStandardMaterials(useMemo(() =>
+    materialsOnSite(activeRows(rows, 'materials'), siteId, allRows.catalog_sites), [rows, siteId, allRows.catalog_sites]));
+  const groups = useMemo(() => materialGroupChoices(materials, []), [materials]);
+  if (!groups.length) return null;
+  return <section className="table-card" style={{padding: 16, marginBottom: 16}}>
+    <strong>Groups from Material database ({groups.length})</strong>
+    <p className="field-hint">These groups and the active groups below are available in Add and Edit material.</p>
+    <div style={{display:'flex', flexWrap:'wrap', gap:8, marginTop:10}}>
+      {groups.map(group => <Badge key={group.value}>{group.label} ({group.count})</Badge>)}
+    </div>
+  </section>;
+}
+
 export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {resourceKey: string; scopeProjectId?: string; headingExtra?: ReactNode}) {
   const def = pilotResource(RESOURCE_MAP[resourceKey], usePilot()?.pilot.key); const { rows, user, hasFeature, can,canRecord,canRun, label, openRecord, siteId, projectScopeEnabled, projectStatus: serverProjectStatus } = useWorkspace(); const [params] = useSearchParams();
   const [q, setQ] = useState(''); const [tab, setTab] = useState('active'); const [inactive, setInactive] = useState(false); const [page, setPage] = useState(0); const listSizes = pageSizes(resourceKey, Boolean(user.availability?.features.includes('pilots'))); const [size, setSize] = useState(() => listSizes.initial);
@@ -144,6 +162,7 @@ export function TablePage({ resourceKey, scopeProjectId = '', headingExtra }: {r
     {creatable && <button className="btn primary" onClick={() => def.createAction ? setAction(def.createAction) : setEditor('new')}><Plus size={17}/>{def.createAction ? ACTIONS[def.createAction].title : def.wording?.add ?? `Add ${def.singular}`}</button>}
     {def.readonly && visibleActions.length > 0 && <button className="btn primary" onClick={() => setAction(visibleActions[0])}><Plus size={17}/>{ACTIONS[visibleActions[0]].title}</button>}
   </div></div>
+  {hosted && resourceKey === 'material_parts' && canRecord('materials') && <DatabaseGroups/>}
   <div className="table-card"><div className="table-card-top"><div className="table-tabs" role="tablist" aria-label="Record visibility">{['active', 'all', 'archived'].filter(t => !def.readonly || t === 'active').map(value => <button role="tab" aria-selected={tab === value} className={tab === value ? 'selected' : ''} key={value} onClick={() => { setTab(value); setPage(0); setSelected([]); }}>{value === 'active' ? 'Active records' : value === 'all' ? 'All records' : 'Archived'}{tab === value && <span>{filtered.length}</span>}</button>)}{hosted && resourceKey === 'users' && tab === 'active' && <button type="button" className="text-link" onClick={() => { setInactive(value => !value); setPage(0); setSelected([]); }}>{inactive ? 'Show active' : 'Show inactive'}</button>}</div><div className="table-utilities">{enablement.active&&writable&&<CatalogOptions resourceKey={resourceKey} records={checkedRows}/>}{enablement.active&&resourceKey==='spool_names'&&canRecord(def.key,'insert')&&<SpoolImportButton/>}{!def.readonly&&hasFeature('csv-import')&&canRecord(def.key,'import')&&def.module !== 'settings' && <button className="btn subtle small" onClick={() => setImporting(true)}><Upload size={15}/>Import</button>}{(canRecord(def.key,'export')||canRecord(def.key,'print'))&&<Dropdown trigger={<span className="btn subtle small"><Download size={15}/>Export<ChevronDown size={12}/></span>}>{canRecord(def.key,'export')&&<><a href={csvUrl('csv')}>Download CSV</a><a href={csvUrl('xlsx')}>Download Excel</a></>}{canRecord(def.key,'print')&&<button onClick={() => window.print()}><Printer size={14}/>Print / Save as PDF</button>}</Dropdown>}</div></div>
   {hosted && resourceKey === 'ndt_defect_codes' && <DefectNormBar norm={String(filters.norm || '')} onNorm={value => updateFilter('norm', value)}/>}
   <div className="table-toolbar"><SearchInput value={q} onChange={value => { setQ(value); setPage(0); setSelected([]); }} placeholder={`Search ${def.title.toLowerCase()}…`}/>{projectToolbar && <select aria-label="Project" style={{ minHeight: 38, border: '1px solid var(--line)', borderRadius: 6, padding: '0 10px', background: '#fff', font: 'inherit', fontSize: 12, maxWidth: '100%' }} value={String(filters._projectId || '')} onChange={e => updateFilter('_projectId', e.target.value)}><option value="">All projects</option>{activeRows(rows, 'projects').map(project => <option key={project.id} value={project.id}>{label('projects', project.id)}</option>)}</select>}<div className="toolbar-right">{resourceKey !== 'diameters' && (!NO_DATE_FILTER.includes(resourceKey) || refFields.length > 0 || (hasProjects && !scopeProjectId)) && <button className={`btn small ${filtersOpen || filterCount ? 'active-filter' : ''}`} aria-expanded={filtersOpen} aria-controls="record-filters" onClick={() => setFiltersOpen(v => !v)}><SlidersHorizontal size={15}/>Filters{filterCount > 0 && <span className="count-pill">{filterCount}</span>}</button>}<Dropdown trigger={<span className="btn small">Columns<ChevronDown size={12}/></span>} menuClassName="column-picker"><button onClick={() => setColumns(defaultColumns)}>Reset to default columns</button>{tableFields.filter(f => f.type !== 'password'&&!f.hidden).map(f => <label key={f.name}><input type="checkbox" checked={columns.includes(f.name)} disabled={columns.length === 1 && columns.includes(f.name)} onChange={e => setColumns(old => e.target.checked ? [...old, f.name] : old.length > 1 ? old.filter(k => k !== f.name) : old)}/>{f.label}</label>)}</Dropdown></div></div>

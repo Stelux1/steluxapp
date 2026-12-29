@@ -65,7 +65,7 @@ export const PILOTS: Pilot[] = [
       section('Documents', r('PQR', 'pqr'), r('WPS', 'wps'), r('ITPs', 'itps')),
       section('Reference Lists', r('Weld Types', 'weld_types'), r('Coatings', 'coatings'), r('Welding Wires', 'welding_wires'), r('Weld Processes', 'weld_processes'))),
     grouped('Material data', 'material',
-      section('Material Catalog', r('Weld diameters', 'diameters'), r('Material part', 'material_parts'), r('Material Grades', 'material_types')),
+      section('Material Catalog', r('Weld diameters', 'diameters'), r('Material Group', 'material_parts'), r('Material Grades', 'material_types')),
       section('Suppliers & Certificates', r('Material supplier', 'suppliers'), r('Certifications', 'certifications'))),
     grouped('NDT data', 'ndt',
       section('NDT References', r('NDT process groups', 'ndt_groups'), r('NDT process', 'ndt_processes'), r('Defect codes', 'ndt_defect_codes'), r('NDT locations', 'ndt_locations')),
@@ -87,7 +87,7 @@ export const PILOTS: Pilot[] = [
   { key: 'mto', title: 'Material Core', module: 'materials', color: MATERIAL_CORE_COLOR, description: 'Material take-off, ordering, stock and logistics.', dashboard: DASHBOARD, groups: [
     START,
     grouped('Materials', 'materials',
-      section('Material Catalog', r('Material database', 'materials'), r('Material part', 'material_parts'), r('Material Grades', 'material_types'), r('UOMs', 'uoms')),
+      section('Material Catalog', r('Material database', 'materials'), r('Material Group', 'material_parts'), r('Material Grades', 'material_types'), r('UOMs', 'uoms')),
       section('Spools & Phases', r('Spools', 'spool_names'), r('Operation Phases', 'operation_phases')),
       section('Suppliers', r('Material supplier', 'suppliers'))),
     grouped('Order / Take in', 'orders',
