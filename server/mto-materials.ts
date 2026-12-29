@@ -1,3 +1,4 @@
+import { standardMaterials } from './standard-materials.ts';
 import type { Application, Request } from 'express';
 import multer from 'multer';
 import ExcelJS from 'exceljs';
@@ -57,7 +58,15 @@ function addIsoMaterial(store: Store, input: Input, actor: Actor): MtoResult {
     const material = store.get('materials', data.materialId);
     if (str(data.materialGroup) && str(data.materialGroup) !== str(material.materialGroup)) throw new AppError(422, 'This material is not in the chosen group.', { materialId: 'Choose a material from the chosen group.' });
     // Pilots: only a material of the Material database of the isometric's main project (shared/material-sites.ts).
-    if (hosted && !materialOnSite(material, siteOfIso(store, iso), store.list(CATALOG_SITES))) throw new AppError(422, NOT_ON_SITE, { materialId: NOT_ON_SITE });
+    const siteId = hosted ? siteOfIso(store, iso) : '';
+    if (siteId && !materialOnSite(material, siteId, store.list(CATALOG_SITES))) {
+      // Standard entries are copied on selection and start disabled. Link only
+      // the verified catalog item to the ISO's own site in this transaction.
+      const standard = standardMaterials.find(row => row.id === material.id);
+      if (!standard || standard.materialNo !== material.materialNo || standard.articleNo !== material.articleNo)
+        throw new AppError(422, NOT_ON_SITE, { materialId: NOT_ON_SITE });
+      linkMaterial(store, material, siteId, actor);
+    }
     const uom = str(data.uom), materialGrade = str(data.materialGrade);
     if (uom && uom !== material.uom && !store.list('uoms').some(row => row.name === uom))
       throw new AppError(422, 'Choose an existing unit.', { uom: 'Choose an existing unit.' });

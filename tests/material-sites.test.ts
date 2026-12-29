@@ -271,6 +271,30 @@ test('Import Materials DB from another project site links the source’s materia
 });
 
 // ----- wave 3 integration (E3): the isometric materials of the open main project --------------------------------------------
+test('Standard pipe BLTZ006324 can be added to the ISO site after catalog selection', async t => {
+  const f = await fixture(t);
+  const id = 'standard-BLTZ006324';
+  if (!f.store.list('uoms').some(row => row.name === 'MM')) f.store.create('uoms', {name:'MM'}, SYSTEM);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const resolved = await f.admin.request('/standard-materials', 'POST', { id });
+    assert.equal(resolved.status, 200, await resolved.clone().text());
+    assert.equal((await json<Row>(resolved)).materialNo, 'p3s10s');
+  }
+  const revision = f.store.list('revisions').find(row => row.type === 'ISO' && row.isoId === 'iso-1');
+  const input = { isoId:'iso-1', source:'Catalog', materialId:id, phaseId:f.store.list('operation_phases')[0].id,
+    revisionId:revision?.id, quantity:52717, materialGrade:'TP316L', uom:'MM' };
+  const invalid = await f.admin.request('/actions/add-iso-material', 'POST', {...input,uom:'invalid'});
+  assert.equal(invalid.status, 422);
+  assert.equal(materialOnSite({id}, NORTH, f.links()),false, 'failed save rolls back site linking');
+  const result = await f.admin.request('/actions/add-iso-material', 'POST', input);
+  assert.equal(result.status, 201, await result.clone().text());
+  const {record} = await json<{record:Row}>(result);
+  assert.deepEqual([record.materialId,record.quantity,record.materialGrade,record.uom],[id,52717,'TP316L','MM']);
+  assert.equal(f.store.get('materials',id).uom, 'M');
+  assert.equal(materialOnSite({id}, NORTH, f.links()),true);
+  assert.equal(materialOnSite({id}, RIVER, f.links()),false);
+});
+
 test('E3: Add material from DB, Import in ISO and the certificate picker offer the materials of the main project; the server refuses a line with another one (422)', async t => {
   const f = await fixture(t);
   const { readFileSync } = await import('node:fs');
