@@ -151,7 +151,7 @@ export const ISO_MATERIAL_PAGE_SIZE = 25;
 /** Rows of the Materials table: by Type, searched over every shown column, Picked ascending first (then the material number). */
 export function listIsoMaterials(lines: Row[], rows: Rows, statuses: Map<string, MaterialLineStatus>, options: { phaseId?: string; query?: string }): Row[] {
   const query = (options.query || '').trim().toLowerCase(), phases = new Map(live(rows, 'operation_phases').map(phase => [phase.id, text(phase.name)]));
-  const shown = (line: Row) => { const material = materialRecord(rows, line) || line, state = statuses.get(line.id); return [material.materialGroup, material.materialNo, material.dia, material.lbs, material.description, phases.get(text(line.phaseId)), line.quantity, material.uom, state ? (state.hasOrder ? 'Yes' : 'No') : '', state?.picked].map(text).join('\n').toLowerCase(); };
+  const shown = (line: Row) => { const material = materialRecord(rows, line) || line, state = statuses.get(line.id); return [material.materialGroup, material.materialNo, material.dia, material.lbs, material.description, phases.get(text(line.phaseId)), line.quantity, line.uom || material.uom, line.materialGrade, state ? (state.hasOrder ? 'Yes' : 'No') : '', state?.picked].map(text).join('\n').toLowerCase(); };
   return lines.filter(line => (!options.phaseId || line.phaseId === options.phaseId) && (!query || shown(line).includes(query)))
     .sort((a, b) => (statuses.get(a.id)?.picked ?? 0) - (statuses.get(b.id)?.picked ?? 0) || text((materialRecord(rows, a) || a).materialNo).localeCompare(text((materialRecord(rows, b) || b).materialNo), 'en', { numeric: true }) || a.id.localeCompare(b.id));
 }
@@ -356,7 +356,7 @@ export function deliverMtoMaterials(availability: Availability, deliver: (availa
   deliver(availability, 'uoms', ['name']);
   deliver(availability, 'iso_materials', fields('iso_materials'));
   for (const key of MTO_DATA_RESOURCES) availability.resources[key] = [...new Set([...(availability.resources[key] || []), ...fields(key)])];
-  availability.actions['add-iso-material'] = [...new Set([...(availability.actions['add-iso-material'] || []), ...'isoId source materialId materialGroup phaseId quantity revisionId materialNo description articleNo legacyNo dia lbs uom price chargeNo componentCode progressClass addToDB'.split(' ')])];
+  availability.actions['add-iso-material'] = [...new Set([...(availability.actions['add-iso-material'] || []), ...'isoId source materialId materialGrade materialGroup phaseId quantity revisionId materialNo description articleNo legacyNo dia lbs uom price chargeNo componentCode progressClass addToDB'.split(' ')])];
   availability.actions['set-material-type'] = ['requirementIds', 'phaseId'];
   availability.actions['edit-iso-material'] = ['requirementId', 'phaseId', 'componentCode', 'uom', 'chargeNo', 'expectedVersion'];
   availability.actions['archive-iso-materials'] = ['requirementIds', 'note'];

@@ -211,7 +211,10 @@ test('adding a catalog material checks the group, the revision and the quantity'
   const otherIsoRevision = s.create('revisions', { isoId: 'iso-3', type: 'ISO', revNo: '1', previousRev: '0', date: '2026-10-01' }, actor);
   const itpRevision = s.create('revisions', { isoId: 'iso-2', type: 'ITP', revNo: '1', previousRev: '0', date: '2026-10-01' }, actor);
   const base = { isoId: 'iso-2', source: 'Catalog', materialId: material.id, quantity: 3, phaseId: 'phase-3' };
-  const added = runAction(s, 'add-iso-material', { ...base, materialGroup: 'Support', revisionId: revision.id }, actor);
+  const uom = s.list('uoms').find(row => row.name !== material.uom)!.name;
+  const added = runAction(s, 'add-iso-material', { ...base, materialGroup: 'Support', revisionId: revision.id, uom, materialGrade: 'TP316L' }, actor);
+  assert.ok('record' in added && added.record?.uom === uom && added.record.materialGrade === 'TP316L');
+  assert.throws(() => runAction(s, 'add-iso-material', {...base, uom:'invalid-unit'}, actor), AppError);
   assert.ok('record' in added && added.record);
   assert.deepEqual([added.record.isoId, added.record.materialId, added.record.quantity, added.record.phaseId, added.record.revisionId, added.record.customMaterial], ['iso-2', 'material-9', 3, 'phase-3', revision.id, false]);
   assert.throws(() => runAction(s, 'add-iso-material', { ...base, materialGroup: 'Pipe' }, actor), (e: AppError) => e.status === 422 && Boolean(e.fields?.materialId));
@@ -366,8 +369,9 @@ test('the MTO actions are allowed to MTO writers and refused to readers, other p
   const iso1Site = String(f.store.get('projects', String(f.store.get('isometrics', 'iso-1').projectId)).siteId);
   const freshLink = f.store.list('catalog_sites').find(link => link.resourceKey === 'materials' && link.recordId === fresh.id && link.siteId === iso1Site);
   if (freshLink) f.store.update('catalog_sites', freshLink.id, { enabled: true }, freshLink._version, actor); else f.store.create('catalog_sites', { resourceKey: 'materials', recordId: fresh.id, siteId: iso1Site, enabled: true }, actor);
-  response = await f.request('/api/actions/add-iso-material', 'POST', { isoId: 'iso-1', source: 'Catalog', materialGroup: 'Pipe', materialId: fresh.id, quantity: 1.5, phaseId: 'phase-0', revisionId: 'revision-iso-1' });
+  response = await f.request('/api/actions/add-iso-material', 'POST', { isoId: 'iso-1', source: 'Catalog', materialGroup: 'Pipe', materialId: fresh.id, materialGrade: 'TP316L', uom: 'KG', quantity: 1.5, phaseId: 'phase-0', revisionId: 'revision-iso-1' });
   assert.equal(response.status, 201); const added = (await body(response)).record!;
+  assert.deepEqual([added.materialGrade, added.uom], ['TP316L', 'KG']);
   assert.equal((await f.request('/api/actions/add-iso-material', 'POST', { isoId: 'iso-1', source: 'Catalog', materialGroup: 'Valve', materialId: 'material-1', quantity: 1 })).status, 422);
   assert.equal((await f.request('/api/actions/add-iso-material', 'POST', { isoId: 'iso-1', source: 'Catalog', materialId: 'material-1', quantity: 1, price: 3, surprise: true })).status, 404, 'undelivered fields are refused');
   // The Weld pilot refuses all of it.

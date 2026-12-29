@@ -81,6 +81,7 @@ export async function lislPdf(input: LislPdfInput) {
       const columnSet = variant === 'blank' ? blankHeaders.map((header,i) => ({header,width:[8,10,10,15,10,15,10,13,13][i]})) : lislColumns(a3);
       const rows: Cell[][] = variant === 'blank' ? Array.from({ length: BLANK_ROWS }, () => columnSet.map(() => ['', ''])) : model.entries.map(entry => lislRowCells(entry, lislColumns(a3), options.weldRecord));
       const table: TableSpec = { columns: columnSet.map(column => ({ header: column.header, width: column.width })), rows, size: variant === 'blank' ? 8 : a3 ? 6.5 : 6, headerSize: variant === 'blank' ? 8 : a3 ? 6.5 : 6, fit: 'truncate', minLines: 2, padding: 2.5 };
+      if (variant === 'blank') return { header, table };
       const labels = lislAcceptanceLabels(model, company?.company.name), company_ = labels[0];
       const acceptance = acceptanceBox('Acceptance', labels, signatureImage, signatureName);
       return { header, table, after: [acceptance], ...(signatureImage ? { footerBlock: signatureLine(company_, signatureImage, signatureName) } : {}) };

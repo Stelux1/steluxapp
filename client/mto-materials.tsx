@@ -233,7 +233,7 @@ export function IsoMaterialsPanel({ iso, onAttachments, onAudit, onPhase }: Pane
       <tbody>{shown.map(line => {
         const material = materialRecord(rows, line) || line, state = statuses.get(line.id), name = text(material.materialNo), refusal = isoMaterialDeleteRefusal(state);
         return <tr key={line.id} className={selected.includes(line.id) ? 'selected' : undefined}>
-          <td>{text(material.materialGroup) || '—'}</td><td><strong>{name || 'Unavailable material'}</strong>{line.customMaterial && !line.materialId ? <span className="custom-material-tag"> custom</span> : null}</td><td>{text(material.dia) || '—'}</td><td>{text(material.lbs) || '—'}</td><td className="description-cell">{text(material.description) || '—'}</td>
+          <td>{text(material.materialGroup) || '—'}</td><td><strong>{name || 'Unavailable material'}</strong>{line.customMaterial && !line.materialId ? <span className="custom-material-tag"> custom</span> : null}</td><td>{text(material.dia) || '—'}</td><td>{text(material.lbs) || '—'}</td><td className="description-cell">{text(material.description) || '—'}{line.materialGrade ? <small> · {text(line.materialGrade)}</small> : null}</td>
           <td>{line.phaseId ? label('operation_phases', line.phaseId) : '—'}</td>
           <td className="number-cell"><button className="record-link" aria-label={`Quantity log of ${name}`} onClick={() => setLog(line.id)}>{formatNumber(line.quantity, 3)}</button></td><td>{text(line.uom) || text(material.uom) || '—'}</td>
           <td>{!state ? '—' : state.hasOrder && state.orderId ? <Link className="text-link" to={`/materials/order-archive?order=${encodeURIComponent(state.orderId)}`} target="_blank" rel="noopener" title={`Ord. No.: ${state.orderNo}`}>Yes</Link> : <Badge color={state.hasOrder ? 'green' : 'amber'}>{state.hasOrder ? 'Yes' : 'No'}</Badge>}</td>
@@ -362,29 +362,34 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   const [revisionId, setRevision] = useState(revisions[0]?.value ?? ''), [phaseId, setPhase] = useState(() => phases.some(phase => phase.value === saved.phaseId) ? saved.phaseId! : phases[0]?.value ?? '');
   const { canRecord } = useWorkspace();
   const selected = materials.find(row => row.id === materialId);
-  const unit = unitOf(selected?.uom);
+  const [overrideUnit, setUnit] = useState('');
+  const uom = overrideUnit || text(selected?.uom);
+  const unit = unitOf(uom);
+  const units = [...new Set([...activeRows(rows, 'uoms').map(row => text(row.name)), ...materials.map(row => text(row.uom))].filter(Boolean))].sort(byText);
   const site = text(rows.projects?.find(project => project.id === iso.projectId)?.siteId);
   const inventory = useMemo(() => availableInventory(rows), [rows]);
   const needs = useMemo(() => isoOutstanding(rows, iso.id), [rows, iso.id]);
   const types = useMemo(() => new Map(activeRows(rows, 'material_types').map(row => [row.id, text(row.name)])), [rows]);
   const catalog = useMemo(() => materials.map(row => {
     const type = types.get(text(row.typeId)) || text(row.type);
-    return { value: row.id, type, label: [row.materialNo, row.articleNo, row.description, type, unitOf(row.uom)].filter(Boolean).join(' — ') };
+    return { value: row.id, type, label: [row.materialNo, row.articleNo, row.description, type, row.uom, unitOf(row.uom) !== text(row.uom).toLowerCase() ? unitOf(row.uom) : null].filter(Boolean).join(' — ') };
   }),[materials,types]);
+  const catalogGrade = types.get(text(selected?.typeId)) || text(selected?.type);
   const typeOptions = [...new Set([...types.values(), ...catalog.map(item => item.type)].filter(Boolean))].sort(byText);
-  return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialId, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
+  return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialId, materialGrade: typeFilter, uom: overrideUnit || undefined, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
     <div className="full-width catalog-material-row">
       <Choice label="Material grade" value={typeFilter} options={typeOptions.map(value => ({value,label:value}))}
-        empty="All grades" onChange={value => {setTypeFilter(value); setMaterialId('');}}/>
-      <SearchChoice key={typeFilter} label="Material" placeholder="Search material" empty="No materials found."
-        options={catalog.filter(item => !typeFilter || item.type === typeFilter || item.label.toLowerCase().includes(typeFilter.toLowerCase()))}
+        empty="Select grade" onChange={setTypeFilter}/>
+      <SearchChoice label="Material" placeholder="Search material" empty="No materials found."
+        options={catalog}
         value={materialId} onChange={setMaterialId} error={fields.materialId} required/>
     </div>
     <FieldInput field={{ name: 'quantity', label: 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
-    <ReadOnly label="UOM" value={unit || '—'}/>
+    <Choice label="UOM" value={uom} onChange={setUnit} options={units.map(value => ({value,label:value}))} empty="Catalog default" error={fields.uom}/>
     <Choice label="Type (Shop / Field)" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
     <Choice label="Revision" value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
-    {selected && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
+    {typeFilter && catalogGrade && typeFilter !== catalogGrade && <small className="full-width" role="status">Catalog grade: {catalogGrade}. This ISO line will use {typeFilter}.</small>}
+    {selected && unit === unitOf(selected.uom) && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
       <StockComparison available={Math.max(0,inventory.get(site+'|catalog:'+materialId) || 0)}
         needed={(needs.get('catalog:'+materialId) || 0) + Math.max(0,Number(quantity) || 0)} unit={unit}/>
     </div>}

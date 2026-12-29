@@ -58,7 +58,10 @@ function addIsoMaterial(store: Store, input: Input, actor: Actor): MtoResult {
     if (str(data.materialGroup) && str(data.materialGroup) !== str(material.materialGroup)) throw new AppError(422, 'This material is not in the chosen group.', { materialId: 'Choose a material from the chosen group.' });
     // Pilots: only a material of the Material database of the isometric's main project (shared/material-sites.ts).
     if (hosted && !materialOnSite(material, siteOfIso(store, iso), store.list(CATALOG_SITES))) throw new AppError(422, NOT_ON_SITE, { materialId: NOT_ON_SITE });
-    return { resource: 'iso_materials', record: store.create('iso_materials', { ...base, materialId: material.id, customMaterial: false }, actor) };
+    const uom = str(data.uom), materialGrade = str(data.materialGrade);
+    if (uom && uom !== material.uom && !store.list('uoms').some(row => row.name === uom))
+      throw new AppError(422, 'Choose an existing unit.', { uom: 'Choose an existing unit.' });
+    return { resource: 'iso_materials', record: store.create('iso_materials', { ...base, ...(uom && uom !== material.uom ? {uom} : {}), ...(materialGrade ? {materialGrade} : {}), materialId: material.id, customMaterial: false }, actor) };
   }
   const custom = Object.fromEntries(CUSTOM_FIELDS.map(name => [name, data[name] ?? '']));
   const classification = { componentCode: str(data.componentCode), progressClass: str(data.progressClass) };
@@ -116,12 +119,12 @@ function editIsoMaterial(store: Store, data: Input, actor: Actor): MtoResult {
   }
   if (data.chargeNo !== undefined && str(data.chargeNo) !== str(line.chargeNo)) { changes.chargeNo = str(data.chargeNo); notes.push(`charge number ${str(line.chargeNo) || '-'} → ${str(data.chargeNo) || '-'}`); }
   const material = line.materialId ? store.get('materials', line.materialId, true) : line.customMaterialId ? store.get('custom_materials', line.customMaterialId, true) : line;
-  if (data.uom !== undefined && str(data.uom) !== str(material.uom)) {
+  if (data.uom !== undefined && str(data.uom) !== str(line.uom || material.uom)) {
     const uom = store.list('uoms').find(row => row.name === str(data.uom));
     if (!uom) throw new AppError(422, 'Choose a unit that exists.', { uom: 'Choose a unit that exists.' });
     // A custom line shares its identity record with its orders and stock: that record carries the unit.
     if (!line.materialId && line.customMaterialId) store.update('custom_materials', String(line.customMaterialId), { uom: uom.name }, material._version, actor);
-    changes.uom = uom.name; notes.push(`UOM ${str(material.uom) || '-'} → ${uom.name}`);
+    changes.uom = uom.name; notes.push(`UOM ${str(line.uom || material.uom) || '-'} → ${uom.name}`);
   }
   const record = notes.length ? store.update('iso_materials', line.id, changes, line._version, actor) : line;
   if (notes.length) store.audit('isometrics', String(line.isoId), 'material edited', `Edited material ${str(material.materialNo) || line.id}: ${notes.join(', ')}`, actor);
