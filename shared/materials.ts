@@ -1,3 +1,4 @@
+import { lengthQuantity } from './material-length.ts';
 import type { Row } from './types.ts';
 import { countedSiteId, inventoryClaims } from './mto-stock.ts';
 
@@ -39,14 +40,16 @@ export function requirementExecution(rows:Record<string,Row[]>,filters:{projectI
   const startQuantity=new Map<string,number>();for(const c of [...(rows.material_quantity_changes||[])].filter(c=>!c._archived).sort((a,b)=>Number(b.sequence)-Number(a.sequence)))startQuantity.set(String(c.requirementId),Number(c.previousQuantity));
   // A line merged per material (several requirements) gives its quantity to them in the order of its requirementIds, each up to its need.
   const merged=lines.filter(l=>!l.requirementId&&lineRequirementIds(l).length).map(l=>({line:l,ids:lineRequirementIds(l),left:Number(l.quantity)}));
+  const catalogQuantity = (row:Row, value:unknown = row.quantity) =>
+    lengthQuantity(value, row.uom, materialRecord(rows,row)?.uom);
   const requirementsById=new Map(active('iso_materials').map(r=>[r.id,r]));const mergedShare=new Map<string,number>();
-  for(const pool of merged)for(const id of pool.ids){const requirement=requirementsById.get(id);if(!requirement||materialIdentity(requirement)!==materialIdentity(pool.line))continue;const own=lines.filter(l=>l.requirementId===id&&materialIdentity(l)===materialIdentity(requirement)).reduce((n,l)=>n+Number(l.quantity),0)+(mergedShare.get(id)||0);const take=round(Math.min(Math.max(0,Number(requirement.quantity)-own),pool.left));pool.left=round(pool.left-take);mergedShare.set(id,round((mergedShare.get(id)||0)+take));}
+  for(const pool of merged)for(const id of pool.ids){const requirement=requirementsById.get(id);if(!requirement||materialIdentity(requirement)!==materialIdentity(pool.line))continue;const own=lines.filter(l=>l.requirementId===id&&materialIdentity(l)===materialIdentity(requirement)).reduce((n,l)=>n+Number(l.quantity),0)+(mergedShare.get(id)||0);const take=round(Math.min(Math.max(0,catalogQuantity(requirement)-own),pool.left));pool.left=round(pool.left-take);mergedShare.set(id,round((mergedShare.get(id)||0)+take));}
   const legacyOrder=new Map<string,number>();for(const l of lines.filter(l=>!l.requirementId&&!lineRequirementIds(l).length)){const project=String(orders.get(String(l.orderId))?.projectId||'');const id=project+'|'+materialIdentity(l);legacyOrder.set(id,round((legacyOrder.get(id)||0)+Number(l.quantity)));}
   const legacyPick=new Map<string,number>();for(const p of picks.filter(p=>!p.requirementId)){const id=String(p.isoId)+'|'+materialIdentity(p);legacyPick.set(id,round((legacyPick.get(id)||0)+Number(p.quantity)));}
   return active('iso_materials').sort((a,b)=>String(a._createdAt).localeCompare(String(b._createdAt))||a.id.localeCompare(b.id)).flatMap(requirement=>{
     const iso=isos.get(String(requirement.isoId));if(!iso)return [];
-    const required=Number(requirement.quantity);const identity=materialIdentity(requirement);const orderKey=String(iso.projectId)+'|'+identity;const pickKey=iso.id+'|'+identity;
-    let linkedOrder=lines.filter(l=>l.requirementId===requirement.id&&materialIdentity(l)===identity).reduce((n,l)=>n+Number(l.quantity),0);const cap=startQuantity.get(requirement.id)??required;linkedOrder=round(linkedOrder+(mergedShare.get(requirement.id)||0));const orderAllocation=Math.min(Math.max(0,cap-linkedOrder),legacyOrder.get(orderKey)||0);legacyOrder.set(orderKey,round((legacyOrder.get(orderKey)||0)-orderAllocation));
+    const required=catalogQuantity(requirement);const identity=materialIdentity(requirement);const orderKey=String(iso.projectId)+'|'+identity;const pickKey=iso.id+'|'+identity;
+    let linkedOrder=lines.filter(l=>l.requirementId===requirement.id&&materialIdentity(l)===identity).reduce((n,l)=>n+Number(l.quantity),0);const cap=catalogQuantity(requirement,startQuantity.get(requirement.id));linkedOrder=round(linkedOrder+(mergedShare.get(requirement.id)||0));const orderAllocation=Math.min(Math.max(0,cap-linkedOrder),legacyOrder.get(orderKey)||0);legacyOrder.set(orderKey,round((legacyOrder.get(orderKey)||0)-orderAllocation));
     const linkedPick=picks.filter(p=>p.requirementId===requirement.id&&materialIdentity(p)===identity).reduce((n,p)=>n+Number(p.quantity),0);const pickAllocation=Math.min(Math.max(0,cap-linkedPick),legacyPick.get(pickKey)||0);legacyPick.set(pickKey,round((legacyPick.get(pickKey)||0)-pickAllocation));
     if(filters.projectId&&iso.projectId!==filters.projectId||filters.isoId&&iso.id!==filters.isoId)return [];
     const ordered=round(linkedOrder+orderAllocation);const picked=round(linkedPick+pickAllocation);const site=projectSite.get(String(iso.projectId))||'';const inventory=site?Math.max(0,available.get(site+'|'+identity)||0):0;

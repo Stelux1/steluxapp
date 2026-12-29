@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BrowserRouter, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, BadgeCheck, Check, Boxes, Calculator, ChevronDown, ClipboardList, Flame, FolderKanban, HardHat, Layers3, LayoutDashboard, LayoutGrid, Loader2, LogOut, Package, ScanLine, ScanSearch, Settings2, ShieldAlert, ShoppingCart, Truck, Users, Wrench } from 'lucide-react';
+import { House, ArrowRight, BadgeCheck, Check, Boxes, Calculator, ChevronDown, ClipboardList, Flame, FolderKanban, HardHat, Layers3, LayoutDashboard, LayoutGrid, Loader2, LogOut, Package, ScanLine, ScanSearch, Settings2, ShieldAlert, ShoppingCart, Truck, Users, Wrench } from 'lucide-react';
 import { COMING_CORES, NO_RIGHTS_TEXT, coreFanItems, PILOTS, PILOT_MAP, allowedPilots, legacyPilotPath, pagePilots, pilotItemPath, pilotItemState, pilotPageState, splitPilotPath, type MenuRights, type Pilot, type PilotGroupIcon, type PilotItem, type PilotKey, type ComingCore, type CoreFanItem } from '../shared/pilots.ts';
 import { pageAvailable } from '../shared/release.ts';
 import type { User } from '../shared/types.ts';
@@ -33,7 +33,7 @@ const ICONS: Record<PilotKey, typeof ScanLine> = { weld: ScanLine, mto: Package 
 const COMING_ICONS: Record<ComingCore['icon'], typeof ScanLine> = { tools: Wrench, finance: Calculator, teams: Users };
 /** Icons of the menu groups: beside the group title, and alone when the menu is collapsed to icons. */
 const GROUP_ICONS: Record<PilotGroupIcon, typeof ScanLine> = {
-  start: LayoutDashboard, welders: HardHat, weld: Flame, material: Layers3, ndt: ScanSearch, welding: ClipboardList, releases: BadgeCheck,
+  start: House, welders: HardHat, weld: Flame, material: Layers3, ndt: ScanSearch, welding: ClipboardList, releases: BadgeCheck,
   materials: Boxes, orders: ShoppingCart, projects: FolderKanban, logistics: Truck, calculations: Calculator, system: Settings2,
 };
 

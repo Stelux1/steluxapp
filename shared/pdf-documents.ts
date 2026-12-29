@@ -1,3 +1,4 @@
+import { displayLength } from './material-length.ts';
 import type { Row } from './types.ts';
 import { lislValues } from './lisl.ts';
 import { printDate, type LabelValueItem } from './pdf-lisl.ts';
@@ -347,7 +348,7 @@ export function orderDocumentModel(rows: Rows, orderId: string, projectIds: Set<
   }
   const lines = [...groups.values()].map(({ material, line, quantity, isoIds }) => [
     text(material?.materialGroup), text(material?.articleNo), text(line.materialNo) || text(material?.materialNo), text(line.dia || material?.dia), text(line.lbs || material?.lbs),
-    unique([...isoIds].map(id => text(find(rows, 'isometrics', id)?.pipingClass))).join(', '), text(line.description || material?.description), quantityText(quantity), text(line.uom || material?.uom),
+    unique([...isoIds].map(id => text(find(rows, 'isometrics', id)?.pipingClass))).join(', '), text(line.description || material?.description), displayLength(quantity, line.uom || material?.uom, quantityText(quantity)), text(line.uom || material?.uom),
   ]).sort((a, b) => naturalCompare(a[0], b[0]) || naturalCompare(a[2], b[2]));
   const address = [text(site?.address), [text(site?.zip), text(site?.residence)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const number = text(order.number);
@@ -377,7 +378,7 @@ export function rfqDocumentModel(rows: Rows, rfqId: string, projectIds: Set<stri
     const material = materialRecord(rows, line);
     return [
       text(material?.materialGroup), text(material?.articleNo), text(line.materialNo) || text(material?.materialNo), text(line.dia || material?.dia), text(line.lbs || material?.lbs),
-      text(line.pipingClass), text(line.description || material?.description), quantityText(Number(line.quantity) || 0), text(line.uom || material?.uom), '', '', '',
+      text(line.pipingClass), text(line.description || material?.description), displayLength(line.quantity, line.uom || material?.uom, quantityText(Number(line.quantity) || 0)), text(line.uom || material?.uom), '', '', '',
     ];
   }).sort((a, b) => naturalCompare(a[0], b[0]) || naturalCompare(a[2], b[2]));
   const address = [text(site?.address), [text(site?.zip), text(site?.residence)].filter(Boolean).join(' ')].filter(Boolean).join(', ');

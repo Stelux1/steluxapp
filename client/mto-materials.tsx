@@ -1,3 +1,4 @@
+import { displayLength, lengthQuantity, parseMaterialQuantity } from '../shared/material-length.ts';
 import { useStandardMaterials, resolveStandard } from './standard-materials.ts';
 import { useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { AlertCircle, ArrowUpDown, ChevronDown, Download, History, Loader2, Pencil, Plus, Trash2, Truck, Upload } from 'lucide-react';
@@ -235,10 +236,10 @@ export function IsoMaterialsPanel({ iso, onAttachments, onAudit, onPhase }: Pane
         return <tr key={line.id} className={selected.includes(line.id) ? 'selected' : undefined}>
           <td>{text(material.materialGroup) || '—'}</td><td><strong>{name || 'Unavailable material'}</strong>{line.customMaterial && !line.materialId ? <span className="custom-material-tag"> custom</span> : null}</td><td>{text(material.dia) || '—'}</td><td>{text(material.lbs) || '—'}</td><td className="description-cell">{text(material.description) || '—'}{line.materialGrade ? <small> · {text(line.materialGrade)}</small> : null}</td>
           <td>{line.phaseId ? label('operation_phases', line.phaseId) : '—'}</td>
-          <td className="number-cell"><button className="record-link" aria-label={`Quantity log of ${name}`} onClick={() => setLog(line.id)}>{formatNumber(line.quantity, 3)}</button></td><td>{text(line.uom) || text(material.uom) || '—'}</td>
+          <td className="number-cell"><button className="record-link" aria-label={`Quantity log of ${name}`} onClick={() => setLog(line.id)}>{displayLength(line.quantity, line.uom || material.uom, formatNumber(line.quantity, 3))}</button></td><td>{text(line.uom) || text(material.uom) || '—'}</td>
           <td>{!state ? '—' : state.hasOrder && state.orderId ? <Link className="text-link" to={`/materials/order-archive?order=${encodeURIComponent(state.orderId)}`} target="_blank" rel="noopener" title={`Ord. No.: ${state.orderNo}`}>Yes</Link> : <Badge color={state.hasOrder ? 'green' : 'amber'}>{state.hasOrder ? 'Yes' : 'No'}</Badge>}</td>
           <td className="number-cell">{state ? <><InventoryTruck state={state} name={name} onOpen={() => setDetails(line.id)}/>
-            <StockComparison available={state.inventory} needed={needs.get(materialIdentity(line)) || 0} unit={unitOf(line.uom || material.uom)}/></> : '—'}</td><td className="number-cell">{state ? formatNumber(state.picked, 3) : '—'}</td>
+            <StockComparison available={lengthQuantity(state.inventory, material.uom, line.uom)} needed={lengthQuantity(needs.get(materialIdentity(line)) || 0, material.uom, line.uom)} unit={unitOf(line.uom || material.uom)}/></> : '—'}</td><td className="number-cell">{state ? displayLength(lengthQuantity(state.picked, material.uom, line.uom), line.uom || material.uom, formatNumber(state.picked, 3)) : '—'}</td>
           <td className="actions-cell"><button className="icon-btn" aria-label={`Edit ${name}`} title="Edit" disabled={!canRecord('iso_materials', 'edit', line) || !canRun('edit-iso-material')} onClick={() => setEditing(line)}><Pencil size={16}/></button><button className="icon-btn" aria-label={`Delete ${name}`} title={refusal || 'Delete'} disabled={Boolean(refusal) || !canRecord('iso_materials', 'delete', line) || !canDelete} onClick={() => setDeleting(line)}><Trash2 size={16}/></button></td>
           <td className="select-cell"><input type="checkbox" aria-label={`Select ${name}`} checked={selected.includes(line.id)} onChange={event => toggle(line.id, event.target.checked)}/></td>
         </tr>;
@@ -321,6 +322,12 @@ function useAddMaterial(iso: Row, onClose: () => void) {
 const Form = ({ title, subtitle, onClose, onSubmit, busy, error, fields, submit, children }: { title: string; subtitle?: string; onClose: () => void; onSubmit: (event: FormEvent) => void; busy: boolean; error: string; fields?: Record<string, string>; submit: string; children: ReactNode }) =>
   <Modal title={title} subtitle={subtitle} onClose={onClose} wide><form noValidate onSubmit={onSubmit}><div className="modal-body"><FormError message={error} fields={fields}/><div className="form-grid">{children}</div></div><div className="modal-footer"><button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button><button className="btn primary" disabled={busy}>{busy && <Loader2 size={15} className="spin"/>}{submit}</button></div></form></Modal>;
 
+function QuantityInput({value, change, error}: {value:string; change:(value:string)=>void; error?:string}) {
+  const id = useId();
+  return <div className="field"><label htmlFor={id}>Quantity<span className="required"> *</span></label>
+    <input id={id} inputMode="decimal" required value={value} onChange={event => change(event.target.value)} aria-invalid={!!error}/>
+    {error && <small className="field-error">{error}</small>}</div>;
+}
 const quantityOf = (value: unknown) => value === '' || value === undefined ? '' : Number(value);
 /** ISO revisions of the isometric as select options, newest first (the form opens on the newest). */
 const revisionOptions = (rows: Record<string, Row[]>, iso: Row) => isoRevisions(rows, iso.id).map(row => ({ value: row.id, label: revisionLabel(row) }));
@@ -349,8 +356,8 @@ function useSiteMaterials(iso: Row): Row[] {
 const unitOf = (value: unknown) => text(value).toLowerCase().replace(/^(ea|pc|pcs)$/, 'pcs');
 function StockComparison({available, needed, unit}: {available:number; needed:number; unit:string}) {
   const missing = Math.max(0, needed - available);
-  return <small style={{display:'block'}}>Available {formatNumber(available,3)} {unit} · ISO needs {formatNumber(needed,3)} {unit}
-    {missing > 0 ? <strong> · Short {formatNumber(missing,3)} {unit}</strong> : needed > 0 ? ' · In stock' : ''}</small>;
+  return <small style={{display:'block'}}>Available {displayLength(available, unit, formatNumber(available,3))} {unit} · ISO needs {displayLength(needed, unit, formatNumber(needed,3))} {unit}
+    {missing > 0 ? <strong> · Short {displayLength(missing, unit, formatNumber(missing,3))} {unit}</strong> : needed > 0 ? ' · In stock' : ''}</small>;
 }
 function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) {
   const { rows } = useWorkspace(); const { error, fields, busy, submit } = useAddMaterial(iso, onClose); const rules = useInputRules(iso);
@@ -358,7 +365,7 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   const materials = useSiteMaterials(iso);
   const revisions = revisionOptions(rows, iso), phases = phaseOptions(rows);
   const [typeFilter,setTypeFilter] = useState('');
-  const [materialId, setMaterialId] = useState(''), [quantity, setQuantity] = useState<number | ''>(() => saved.quantity ? Number(saved.quantity) : '');
+  const [materialId, setMaterialId] = useState(''), [quantity, setQuantity] = useState<string>(() => String(saved.quantity || ''));
   const [revisionId, setRevision] = useState(revisions[0]?.value ?? ''), [phaseId, setPhase] = useState(() => phases.some(phase => phase.value === saved.phaseId) ? saved.phaseId! : phases[0]?.value ?? '');
   const { canRecord } = useWorkspace();
   const selected = materials.find(row => row.id === materialId);
@@ -376,7 +383,7 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
   }),[materials,types]);
   const catalogGrade = types.get(text(selected?.typeId)) || text(selected?.type);
   const typeOptions = [...new Set([...types.values(), ...catalog.map(item => item.type)].filter(Boolean))].sort(byText);
-  return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialId, materialGrade: typeFilter, uom: overrideUnit || undefined, quantity: quantityOf(quantity), revisionId, phaseId }, rules); }}>
+  return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Take a material from the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit} onSubmit={event => { event.preventDefault(); writeSaved({ phaseId, quantity: String(quantity) }); void submit({ source: 'Catalog', materialId, materialGrade: typeFilter, uom: overrideUnit || undefined, quantity: parseMaterialQuantity(quantity), revisionId, phaseId }, rules); }}>
     <div className="full-width catalog-material-row">
       <Choice label="Material grade" value={typeFilter} options={typeOptions.map(value => ({value,label:value}))}
         empty="Select grade" onChange={setTypeFilter}/>
@@ -384,14 +391,14 @@ function AddCatalogMaterial({ iso, onClose }: { iso: Row; onClose: () => void })
         options={catalog}
         value={materialId} onChange={setMaterialId} error={fields.materialId} required/>
     </div>
-    <FieldInput field={{ name: 'quantity', label: 'Quantity', type: 'number', required: true, min: ADD_MATERIAL_DIALOG.quantityMin, step: 0.01 }} value={quantity} onChange={value => setQuantity(value as number | '')} error={fields.quantity}/>
+    <QuantityInput value={quantity} change={setQuantity} error={fields.quantity}/>
     <Choice label="UOM" value={uom} onChange={setUnit} options={units.map(value => ({value,label:value}))} empty="Catalog default" error={fields.uom}/>
     <Choice label="Type (Shop / Field)" value={phaseId} onChange={setPhase} options={phases} empty={null} required error={fields.phaseId}/>
     <Choice label="Revision" value={revisionId} onChange={setRevision} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     {typeFilter && catalogGrade && typeFilter !== catalogGrade && <small className="full-width" role="status">Catalog grade: {catalogGrade}. This ISO line will use {typeFilter}.</small>}
     {selected && unit === unitOf(selected.uom) && site && canRecord('stock') && canRecord('picklists') && <div className="full-width" role="status">
       <StockComparison available={Math.max(0,inventory.get(site+'|catalog:'+materialId) || 0)}
-        needed={(needs.get('catalog:'+materialId) || 0) + Math.max(0,Number(quantity) || 0)} unit={unit}/>
+        needed={(needs.get('catalog:'+materialId) || 0) + Math.max(0,Number(parseMaterialQuantity(quantity)) || 0)} unit={unit}/>
     </div>}
   </Form>;
 }
@@ -408,12 +415,12 @@ function AddCustomMaterial({ iso, onClose }: { iso: Row; onClose: () => void }) 
   const charges = chargeNumberOptions(activeRows(rows, 'certifications').map(row => text(row.chargeNo)), chargeTerm);
   const input = (name: string, label: string, extra: Partial<{ required: boolean; type: 'text' | 'number'; step: number }> = {}) => <FieldInput field={{ name, label, type: extra.type || 'text', required: extra.required, step: extra.step, min: undefined }} value={values[name]} onChange={set(name)} error={fields[name]}/>;
   return <Form title={ADD_MATERIAL_DIALOG.title} subtitle={`Enter a material that is not in the database for ${text(iso.isoNo)}.`} onClose={onClose} busy={busy} error={error} fields={fields} submit={ADD_MATERIAL_DIALOG.submit}
-    onSubmit={event => { event.preventDefault(); void submit({ source: 'Custom', ...values, quantity: quantityOf(values.quantity), price: quantityOf(values.price), addToDB: true }, { ...rules, requireGroup: true }); }}>
+    onSubmit={event => { event.preventDefault(); void submit({ source: 'Custom', ...values, quantity: parseMaterialQuantity(values.quantity), price: quantityOf(values.price), addToDB: true }, { ...rules, requireGroup: true }); }}>
     <div className="field"><label htmlFor="custom-group">Material group<span className="required"> *</span></label><input id="custom-group" list="custom-group-options" required autoComplete="off" value={str('materialGroup')} aria-invalid={Boolean(fields.materialGroup)} onChange={event => set('materialGroup')(event.target.value)}/><datalist id="custom-group-options">{groups.map(group => <option key={group} value={group}/>)}</datalist>{fields.materialGroup && <small className="field-error">{fields.materialGroup}</small>}</div>
     {input('articleNo', 'Article No')}{input('legacyNo', 'Legacy No')}{input('materialNo', 'Material No', { required: true })}{input('dia', 'DIA')}{input('lbs', 'LBS/SCH')}
     <Choice label="Type" value={str('phaseId')} onChange={set('phaseId')} options={phaseOptions(rows)} empty={null} required error={fields.phaseId}/>
     {input('price', 'Price', { type: 'number' })}
-    {input('quantity', 'Quantity', { required: true, type: 'number', step: 0.01 })}
+    <QuantityInput value={str('quantity')} change={set('quantity')} error={fields.quantity}/>
     {uoms.length ? <Choice label="UOM" value={str('uom')} onChange={set('uom')} options={uoms.map(value => ({ value, label: value }))} empty={null} error={fields.uom}/> : input('uom', 'UOM')}
     <Choice label="Revision" value={str('revisionId')} onChange={set('revisionId')} options={revisions} empty={revisions.length ? null : 'No revision'} required={revisions.length > 0} error={fields.revisionId}/>
     <ChargeNumber value={str('chargeNo')} onChange={set('chargeNo')} options={charges} term={chargeTerm} onAutoFill={() => setChargeTerm(str('materialNo'))}/>
@@ -452,7 +459,7 @@ function EditIsoMaterialDialog({ line, onClose }: { line: Row; onClose: () => vo
     <ReadOnly label="Material group" value={text(material.materialGroup)}/><ReadOnly label="Article No" value={text(material.articleNo)}/><ReadOnly label="Legacy No" value={text(material.legacyNo)}/><ReadOnly label="Material No" value={text(material.materialNo)}/><ReadOnly label="DIA" value={text(material.dia)}/><ReadOnly label="LBS/SCH" value={text(material.lbs)}/>
     <Choice label="Type" value={phaseId} onChange={setPhase} options={phaseOptions(rows)} empty={null} required error={problems.phaseId}/>
     <Choice label="Component code (ISO progress) (1=pipe, 2=supports, 3=appendages)" value={componentCode} onChange={setCode} options={['1', '2', '3'].map(value => ({ value, label: value }))} empty="----------" error={problems.componentCode}/>
-    <ReadOnly label="Quantity" value={formatNumber(line.quantity, 3)}/>
+    <ReadOnly label="Quantity" value={displayLength(line.quantity, line.uom || material.uom, formatNumber(line.quantity, 3))}/>
     <Choice label="UOM" value={uom} onChange={setUom} options={[...new Set([...uoms, currentUom].filter(Boolean))].map(value => ({ value, label: value }))} empty={null} error={problems.uom}/>
     <ChargeNumber value={chargeNo} onChange={setCharge} options={charges} term={chargeTerm} onAutoFill={() => setChargeTerm(text(material.materialNo))}/>
     <div className="full-width"><ReadOnly label="Material description" value={text(material.description)}/></div>

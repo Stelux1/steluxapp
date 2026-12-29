@@ -82,6 +82,12 @@
   border: 1px solid var(--core-line);
   border-radius: 8px;
 }
+.has-core:not(.sidebar-collapsed) .sidebar .pilot-dashboard-link + .nav-scroll > .nav-label {
+  display: block;
+  margin: 4px 14px 8px;
+  padding: 16px 14px 4px;
+  border-top: 1px solid var(--core-line);
+}
 .has-core.sidebar-collapsed .sidebar .pilot-dashboard-link {
   margin-inline: 8px;
   justify-content: center;

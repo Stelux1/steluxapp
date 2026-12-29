@@ -330,12 +330,12 @@ test('MTO report: header, the eight columns, grouped by phase for all phases or 
   const phases = text.filter(line => ['Shop', 'Field'].includes(line));
   assert.deepEqual(phases, ['Shop', 'Shop', 'Shop', 'Field', 'Field', 'Field'], 'grouped by phase: Shop before Field (each phase has one sample line besides the test lines)');
   assert.ok(text.indexOf('S-100') < text.indexOf('F-100'), 'Shop lines come before Field lines');
-  assert.ok(text.includes('2.5') && text.includes('Custom F-200'));
+  assert.ok(text.includes('2,50') && text.includes('Custom F-200'));
   // Totals per UOM: the test lines plus the five sample lines of the isometric (catalog lines take the unit of their material).
   const uomOf = (row: Row) => String(row.customMaterial ? row.uom : f.store.get('materials', String(row.materialId)).uom);
   const total = (uom: string) => requirements.filter(row => uomOf(row) === uom).reduce((sum, row) => sum + Number(row.quantity), 0);
   const totals = text.slice(text.indexOf('Totals per UOM'));
-  for (const uom of new Set(requirements.map(uomOf))) assert.ok(totals.includes(uom || '-') && totals.includes(String(total(uom))), `total of ${uom}: ${total(uom)}`);
+  for (const uom of new Set(requirements.map(uomOf))) assert.ok(totals.includes(uom || '-') && totals.includes(uom === 'M' && !Number.isInteger(total(uom)) ? total(uom).toFixed(2).replace('.', ',') : String(total(uom))), `total of ${uom}: ${total(uom)}`);
   const shopOnly = await get(f, `/pdf/mto-report?isoId=iso-1&phase=${shop.id}`, 'mto');
   assert.ok(shopOnly.pages[0].text.includes('S-100') && !shopOnly.pages[0].text.includes('F-100') && shopOnly.pages[0].text.includes('Shop'));
   const fieldTotals = (await get(f, `/pdf/mto-report?isoId=iso-1&phase=${field.id}`, 'mto', 'mto-report-field')).pages[0].text;

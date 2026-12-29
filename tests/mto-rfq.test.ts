@@ -1,3 +1,4 @@
+import { displayLength, parseMaterialQuantity } from "../shared/material-length.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -171,4 +172,21 @@ test('through the hosted API: creating and printing a request needs the print ri
   assert.equal((await f.request('/api/records/rfqs')).status, 403);
   assert.equal((await f.request('/api/actions/request-for-quotation', 'POST', { requirementIds: ['requirement-8'] })).status, 403);
   assert.equal((await f.request(`/api/pdf/request-for-quotation?rfqId=${created.id}`)).status, 403);
+});
+
+test('RFQ converts ISO millimetres before grouping with metres and uses decimal commas', t => {
+  const s = fixture(t);
+  const {material, requirement} = catalogRequirement(s, 'iso-1', 52717, 'PIPE-MM');
+  s.update('iso_materials', requirement.id, {uom:'MM'}, requirement._version, actor);
+  const first = rfq(s, [requirement.id]);
+  const second = s.create('iso_materials', {isoId:'iso-1', materialId:material.id, quantity:5.2, uom:'M'}, actor);
+  const combined = rfq(s, [requirement.id, second.id]);
+  const all = rows(s), projects = new Set(all.projects.map(p => p.id));
+  assert.deepEqual(rfqDocumentModel(all, first.id, projects)!.lines[0].slice(7,9), ['52,717','M']);
+  assert.deepEqual(rfqDocumentModel(all, combined.id, projects)!.lines[0].slice(7,9), ['57,917','M']);
+  assert.equal(displayLength(15138,'MM',''), '15138');
+  assert.equal(displayLength(parseMaterialQuantity('520'),'M',''), '520');
+  assert.equal(displayLength(parseMaterialQuantity('5,20'),'M',''), '5,20');
+  assert.equal(parseMaterialQuantity('52.717'), 52.717);
+  assert.ok(Number.isNaN(parseMaterialQuantity('5,20,1')));
 });

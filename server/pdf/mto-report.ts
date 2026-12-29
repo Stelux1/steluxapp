@@ -1,3 +1,4 @@
+import { displayLength } from '../../shared/material-length.ts';
 import { AppError } from '../store.ts';
 import { phaseNumber } from '../../shared/material-db.ts';
 import { box, GREY_FILL, GREY_LINE, labelValueGrid, spacer, stack, textBlock, type Block, type PageSetup, type TableSpec } from './engine.ts';
@@ -45,7 +46,7 @@ export const MTO_COLUMNS: { header: string; width: number; align?: 'right' }[] =
   { header: 'Group', width: 9 }, { header: 'Mat.no.', width: 12 }, { header: 'DIA', width: 6 }, { header: 'LBS/SCH', width: 8 }, { header: 'Description', width: 30 },
   { header: 'Type', width: 10 }, { header: 'Qty.', width: 7, align: 'right' }, { header: 'UOM', width: 6 },
 ];
-export const mtoRowCells = (line: MtoLine) => [line.group, line.materialNo, line.dia, line.lbs, line.description, line.phase, printedNumber(line.quantity), line.uom];
+export const mtoRowCells = (line: MtoLine) => [line.group, line.materialNo, line.dia, line.lbs, line.description, line.phase, displayLength(line.quantity, line.uom, printedNumber(line.quantity)), line.uom];
 
 /** Totals per UOM as a small table block ("UOM | Lines | Total quantity"), kept together on one page. */
 function totalsBlock(totals: UomTotal[]): Block {
@@ -60,7 +61,7 @@ function totalsBlock(totals: UomTotal[]): Block {
         canvas.line(x, top + ROW, x + widths.reduce((a, b) => a + b, 0), top + ROW, { width: 0.4, color: GREY_LINE });
       };
       draw(head, y + ROW + 2, true);
-      totals.forEach((total, i) => draw([total.uom || '-', String(total.lines), printedNumber(total.quantity)], y + ROW * (i + 2) + 2, false));
+      totals.forEach((total, i) => draw([total.uom || '-', String(total.lines), displayLength(total.quantity, total.uom, printedNumber(total.quantity))], y + ROW * (i + 2) + 2, false));
     },
   };
 }
